@@ -929,6 +929,11 @@ from data, be transparent about assumptions/gaps, never hand-wave a number" disc
   **rules** (merchant → WHO tag) once a pattern is confirmed, created only on explicit
   approval. Runs an on-demand **historical sweep** (resumable cursor in `finance_config`).
 - Also answers factual data-backed questions (net worth, budget-vs-actual) directly.
+- **Scheduled checks are read-only (surface only; the user tags and reviews in the app):**
+  `finance-transaction-review` (Sun-Fri 8:30am) lists settled transactions older than 3 days with
+  no WHO tag, silent if none; `finance-weekly-review` (Sat 8:30am) lists all settled transactions
+  older than 3 days still needing review (untagged, and tagged-but-unreviewed). Register/adjust with
+  `scripts/scheduler_store.py add|update --name ...`.
 
 ### `finance-reporter` — spending summaries & annual review (Phases 2 & 4)
 
