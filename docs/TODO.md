@@ -358,6 +358,7 @@ See the Backlog section of `README.md`.
 
 - [ ] Scheduled runs share the development checkout (decided 2026-10-19: no separate worktree). A failed run now carries a `[possible cause: checkout is on branch ...]` note, but keep dev work off the main checkout (use `git worktree add`) where possible. Verify `dayrating-weekly-insights` on its next Sunday 19:30 run (should be `ok`, no denials).
 
+- [ ] Live-test the Reconnect page **Re-check now** button for Monarch and confirm a fresh cookie login via `scripts/monarch_login.py` flips the dashboard status by itself (added 2026-12-07; unit-tested only). If the login fails with 403, the browser-bound `cf_*` cookies may be the cause.
 - [ ] Live-test the **Monarch Login** and **Google Drive Login** desktop shortcuts through a real expiry (only the "already working" path was exercised). The `.bat` copies are already on the Windows desktop.
 
 ## Weekly step-back review (built 2026-11-01, branch `feat/weekly-review`)

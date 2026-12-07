@@ -2,7 +2,7 @@
 
 {% block page_header %}
   <h1>Reconnect</h1>
-  <p class="subtitle">Refresh an expired login. Drive works from any device; Hy-Vee uses the desktop shortcut.</p>
+  <p class="subtitle">Refresh an expired login. Drive works from any device; Monarch and Hy-Vee use a desktop shortcut (Monarch can be re-checked here).</p>
 {% endblock %}
 
 {% block content %}
@@ -35,6 +35,13 @@
     {% else %}
       <form method="post" action="/reconnect/drive/start"><button class="button" type="submit">Reconnect Google Drive</button></form>
     {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Monarch</h2>
+    <ol>{% for step in data.monarch_steps %}<li>{{ step }}</li>{% endfor %}</ol>
+    <form method="post" action="/reconnect/monarch/recheck"><button class="button" type="submit">Re-check now</button></form>
+    <p class="metric-sub">Re-check runs a real read of your accounts, updates the status above and runs a quick money sync.</p>
   </section>
 
   <section class="card">

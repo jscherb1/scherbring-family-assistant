@@ -100,6 +100,18 @@ def record_login(key: str, when: datetime | None = None) -> None:
         pass
 
 
+def mark_ok(key: str) -> None:
+    """Call after a live probe passes outside the daily run (re-check, desktop login). Never raises."""
+    try:
+        state = _load_state()
+        entry = state.setdefault(key, {})
+        entry["status"] = "ok"
+        entry.pop("last_alert_at", None)
+        _save_state(state)
+    except Exception:  # noqa: BLE001 - bookkeeping must never break a check
+        pass
+
+
 def _file_time(path: Path) -> datetime | None:
     try:
         return datetime.fromtimestamp(path.stat().st_mtime).astimezone()
