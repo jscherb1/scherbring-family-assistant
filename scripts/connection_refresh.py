@@ -17,9 +17,9 @@ import credential_check as cc
 
 LOGIN_CMDS = {
     "monarch": (
-        [str(REPO_ROOT / "vendor/monarch-mcp-server/.venv/bin/python"), "login_setup.py"],
-        REPO_ROOT / "vendor" / "monarch-mcp-server",
-        "Choose option 1 and paste the cookie header from app.monarch.com.",
+        [str(REPO_ROOT / "vendor/monarch-mcp-server/.venv/bin/python"), str(REPO_ROOT / "scripts/monarch_login.py")],
+        REPO_ROOT,
+        "Paste the cookie header from app.monarch.com (the paste is shown on screen).",
     ),
     "drive": (
         [sys.executable, "scripts/drive_upload.py", "auth"],
