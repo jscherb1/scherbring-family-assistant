@@ -28,7 +28,7 @@
       <ul class="status-list">
         {% for s in b.integrations %}
           {% set st = 'ok' if s.status == 'ok' else ('bad' if s.status == 'down' else ('unknown' if s.status == 'unknown' else 'warn')) %}
-          <li class="st-{{ st }}"><a href="{{ '/reconnect' if s.key in ('drive', 'hyvee') and st != 'ok' else '/health/system' }}"><i class="lamp"></i><span>{{ s.label }}</span><em>{{ 'not checked yet' if s.status == 'unknown' else s.detail }}</em></a></li>
+          <li class="st-{{ st }}"><a href="{{ '/reconnect' if s.key in ('drive', 'hyvee', 'monarch', 'money_sync') and st != 'ok' else '/health/system' }}"><i class="lamp"></i><span>{{ s.label }}</span><em>{{ 'not checked yet' if s.status == 'unknown' else s.detail }}</em></a></li>
         {% endfor %}
       </ul>
       {% else %}<div class="empty-state">No connection checks recorded yet.</div>{% endif %}

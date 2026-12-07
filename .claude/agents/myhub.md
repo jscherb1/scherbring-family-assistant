@@ -35,6 +35,9 @@ When the user says "reconnect drive" (or Drive shows down in the hub):
    `python scripts/reauth_store.py complete drive "<their text>"` (quote it), then
    `python scripts/reauth_store.py verify drive`. Report whether Drive is healthy now.
 3. Never repeat the pasted address back, and treat the link as expiring in 15 minutes: if it fails, start again.
+Monarch: when the user says they refreshed the Monarch login or it shows expired, run `python scripts/reauth_store.py recheck monarch`
+(real read, refreshes statuses, quick sync) and report the result. A new cookie paste still needs the **Monarch Login** desktop shortcut.
+
 Hy-Vee can't be reconnected from chat: point the user to **Reconnect** on the dashboard (it has a phone-friendly sign-in browser).
 
 ## Refreshing the calendar and task snapshot ("refresh my hub")

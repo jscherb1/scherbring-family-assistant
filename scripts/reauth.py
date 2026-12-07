@@ -112,6 +112,47 @@ def complete(system: str, pasted: str, *, pending_path: Path = PENDING_FILE) -> 
     return {"system": system, "saved": str(token_path), "has_refresh_token": bool(flow.credentials.refresh_token)}
 
 
+MONARCH_STEPS = [
+    "Run the Monarch Login shortcut on the Windows desktop (it does a real check first).",
+    "When asked, paste the cookie header from app.monarch.com: DevTools (F12) > Network > a graphql request > "
+    "Request Headers > cookie. The paste is shown on screen, and failures print the reason.",
+    "Come back here and press Re-check now (the shortcut also does this by itself when it finishes).",
+]
+
+
+def recheck_monarch(*, db_path=None, sync: bool = True) -> dict:
+    """Real Monarch read, then bring every status in line with it; on success also run a quick money sync.
+
+    Used by the dashboard Reconnect page, `reauth_store.py recheck monarch`, and the Monarch Login shortcut,
+    so a fixed login turns green at once instead of at the next scheduled check."""
+    import subprocess
+
+    import credential_check as cc
+    import system_health
+    status = cc.probe_monarch()
+    if status == "ok":
+        cc.mark_ok("monarch")
+    detail = {"ok": "live read worked", "dead": "login expired", "unknown": "probe inconclusive"}.get(status, status)
+    mapped = {"ok": "ok", "dead": "down"}.get(status, "unknown")
+    system_health.record("monarch", mapped, detail if status != "dead" else
+                         "login expired; the System page has the re-login command", db_path=db_path,
+                         notify=system_health.telegram_notify)
+    synced = None
+    if status == "ok" and sync:
+        py = REPO_ROOT / "vendor" / "monarch-mcp-server" / ".venv" / "bin" / "python"
+        try:
+            out = subprocess.run([str(py), str(REPO_ROOT / "scripts" / "money_sync.py"), "--mode", "quick"],
+                                 capture_output=True, text=True, timeout=300).stdout.strip().splitlines()
+            synced = json.loads(out[-1]).get("status") if out else "error"
+        except (OSError, subprocess.SubprocessError, ValueError):
+            synced = "error"
+        try:
+            system_health.run_checks(["money_sync"], db_path=db_path, notify=system_health.telegram_notify)
+        except Exception:  # noqa: BLE001 - the Monarch result above is what matters
+            pass
+    return {"system": "monarch", "ok": status == "ok", "detail": detail, "synced": synced}
+
+
 def verify(system: str, *, db_path=None) -> dict:
     """Prove the saved login works (a real token load/refresh); returns {ok, detail}.
 
