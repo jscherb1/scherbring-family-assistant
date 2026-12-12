@@ -48,7 +48,7 @@ CONFIG_DEFAULTS = {
     "account_stale_days": "3",         # a linked account with no new data this long is flagged
 }
 
-SYNC_MODES = ("quick", "window", "full")
+SYNC_MODES = ("quick", "window", "full", "history")
 
 
 class MoneyError(Exception):
@@ -166,8 +166,10 @@ def sync_status(db_path=None, now: datetime | None = None) -> dict:
     cfg = get_config(db_path)
     conn = connect(db_path)
     try:
-        last = conn.execute("SELECT * FROM money_sync_runs ORDER BY started_at DESC LIMIT 1").fetchone()
-        ok = conn.execute("SELECT finished_at, mode FROM money_sync_runs WHERE status = 'ok' "
+        # A history backfill doesn't refresh balances or the current month, so it never counts as fresh.
+        last = conn.execute("SELECT * FROM money_sync_runs WHERE mode != 'history' "
+                            "ORDER BY started_at DESC LIMIT 1").fetchone()
+        ok = conn.execute("SELECT finished_at, mode FROM money_sync_runs WHERE status = 'ok' AND mode != 'history' "
                           "ORDER BY finished_at DESC LIMIT 1").fetchone()
         full = conn.execute("SELECT MAX(finished_at) AS t FROM money_sync_runs WHERE status = 'ok' AND mode = 'full'").fetchone()
     finally:
@@ -211,6 +213,25 @@ def _txn_row(t: dict, synced_at: str) -> tuple:
             t.get("updated_at"), synced_at)
 
 
+def _apply_budget(conn: sqlite3.Connection, budget: dict) -> int:
+    """Replace one month's budget totals and lines. Returns the number of lines written."""
+    month = budget["month"]
+    conn.execute("DELETE FROM money_budget_totals WHERE month = ?", (month,))
+    conn.execute("DELETE FROM money_budget_lines WHERE month = ?", (month,))
+    conn.executemany(
+        "INSERT INTO money_budget_totals(month, kind, planned, actual, remaining, rollover) "
+        "VALUES(?, ?, ?, ?, ?, ?)",
+        [(month, t["kind"], t.get("planned"), t.get("actual"), t.get("remaining"), t.get("rollover"))
+         for t in budget.get("totals") or []])
+    conn.executemany(
+        "INSERT OR REPLACE INTO money_budget_lines(month, line_id, name, group_name, group_type, level, "
+        "variability, planned, actual, remaining, rollover) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [(month, str(ln["line_id"]), ln["name"], ln.get("group_name"), ln.get("group_type"), ln["level"],
+          ln.get("variability"), ln.get("planned"), ln.get("actual"), ln.get("remaining"),
+          ln.get("rollover")) for ln in budget.get("lines") or []])
+    return len(budget.get("lines") or [])
+
+
 def apply_snapshot(payload: dict, db_path=None) -> dict:
     """Write a normalized snapshot (built by money_sync.normalize_*) in one transaction.
 
@@ -221,6 +242,7 @@ def apply_snapshot(payload: dict, db_path=None) -> dict:
                     row since then gets needs_review = 0
       accounts:     [...]   replaces the account list
       budget:       {"month": "YYYY-MM-01", "totals": [...], "lines": [...]}  replaces that month
+      budgets:      [budget, ...]  several months at once (the history sync)
       networth:     [{"date", "value"}...]  upserted
       recurring:    {"start": d, "end": d, "items": [...]}  replaces that date range
       holdings:     {"accounts": [ids], "items": [...]}  replaces the holdings of each listed account
@@ -271,21 +293,11 @@ def apply_snapshot(payload: dict, db_path=None) -> dict:
 
             budget = payload.get("budget")
             if budget is not None:
-                month = budget["month"]
-                conn.execute("DELETE FROM money_budget_totals WHERE month = ?", (month,))
-                conn.execute("DELETE FROM money_budget_lines WHERE month = ?", (month,))
-                conn.executemany(
-                    "INSERT INTO money_budget_totals(month, kind, planned, actual, remaining, rollover) "
-                    "VALUES(?, ?, ?, ?, ?, ?)",
-                    [(month, t["kind"], t.get("planned"), t.get("actual"), t.get("remaining"), t.get("rollover"))
-                     for t in budget.get("totals") or []])
-                conn.executemany(
-                    "INSERT OR REPLACE INTO money_budget_lines(month, line_id, name, group_name, group_type, level, "
-                    "variability, planned, actual, remaining, rollover) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [(month, str(ln["line_id"]), ln["name"], ln.get("group_name"), ln.get("group_type"), ln["level"],
-                      ln.get("variability"), ln.get("planned"), ln.get("actual"), ln.get("remaining"),
-                      ln.get("rollover")) for ln in budget.get("lines") or []])
-                counts["budget_lines"] = len(budget.get("lines") or [])
+                counts["budget_lines"] = _apply_budget(conn, budget)
+            budgets = payload.get("budgets")
+            if budgets is not None:
+                counts["budget_months"] = len(budgets)
+                counts["budget_lines"] = counts.get("budget_lines", 0) + sum(_apply_budget(conn, b) for b in budgets)
 
             networth = payload.get("networth")
             if networth is not None:

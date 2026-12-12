@@ -162,7 +162,18 @@ vs-actual review:** compare actual net worth/savings trajectory
 (`get_net_worth`) against the plan's projected path, and flag if
 assumptions/allocation/savings rate need revisiting.
 
-## Phase 4 — Annual family financial review — BUILT 2026-07-22
+## Phase 4 — Annual family financial review — BUILT 2026-07-22, REBUILT 2026-12, COMPLETE
+
+**Status (2026-12-12): complete.** First live scheduled run 2026-11-28 worked end to end. A
+financial-advisor review of that output found it short of what the family meeting needs, so it was
+rebuilt: a new shared service `scripts/annual_review.py` (+ CLI `annual_review_store.py`) computes
+every number from the local Monarch snapshot (backfilled to 2024 by `money_sync.py --mode history`):
+advisor savings rate (investing/529 transfers counted as saved, one-off purchases separated),
+spending by category group and fixed/flexible, events and trips by tag, irregular income, net worth
+with data checks (loans with no matching asset), budget check, and a proposed next-year monthly
+budget. The run now produces an HTML meeting packet and a `.pptx` slide deck
+(`scripts/annual_deck.py`), plus a simple next-year event plan stored in the app. Monarch budgets
+change only for lines the user approves. The description below is the original July build.
 
 Built as a new `annual` mode on the existing Phase 2 infrastructure — no new
 script or agent. `scripts/finance_report.py --period annual` adds month-by-month,

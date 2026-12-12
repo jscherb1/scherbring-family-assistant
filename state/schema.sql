@@ -924,3 +924,41 @@ CREATE TABLE IF NOT EXISTS training_config (
     value       TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
+
+-- Annual financial review (scripts/annual_review.py): next-year planning. The review's numbers are
+-- computed on demand from the money_* snapshot; only the plan and the budget proposals are stored.
+-- High-level estimates for next year's trips, holidays and events (directional, not a budget).
+CREATE TABLE IF NOT EXISTS annual_event_plan (
+    id             TEXT PRIMARY KEY,      -- uuid4 hex
+    plan_year      INTEGER NOT NULL,
+    name           TEXT NOT NULL,
+    kind           TEXT NOT NULL DEFAULT 'event',  -- vacation | holiday | event | other
+    month          INTEGER,               -- 1-12, optional
+    estimate       REAL NOT NULL,
+    reference_tag  TEXT,                  -- a past Monarch tag this estimate is based on, optional
+    notes          TEXT,
+    created_at     TEXT NOT NULL,         -- local ISO
+    updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_annual_event_plan_year ON annual_event_plan (plan_year);
+
+-- Proposed next-year monthly budget per Monarch budget line. Monarch is only changed after the user
+-- approves a line (the finance agent applies it and marks it 'applied').
+CREATE TABLE IF NOT EXISTS annual_budget_proposals (
+    plan_year        INTEGER NOT NULL,
+    line_id          TEXT NOT NULL,       -- Monarch category id, or group id for group-level budgets
+    name             TEXT NOT NULL,
+    level            TEXT NOT NULL,       -- category | group
+    current_planned  REAL,                -- Monarch's monthly amount when proposed
+    proposed         REAL NOT NULL,       -- proposed monthly amount
+    basis            TEXT,                -- how the number was reached
+    status           TEXT NOT NULL DEFAULT 'proposed',  -- proposed | applied | declined
+    created_at       TEXT NOT NULL,
+    updated_at       TEXT NOT NULL,
+    PRIMARY KEY (plan_year, line_id)
+);
+
+CREATE TABLE IF NOT EXISTS annual_review_config (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL
+);
