@@ -56,8 +56,12 @@ CONFIG_DEFAULTS = {
     "proposal_flag_pct": "15",                      # flag a proposed budget line this far from Monarch's
     "proposal_flag_min": "25",                      # ... and at least this many dollars a month
     "irregular_income_factor": "1.75",              # a month this far above the median holds a bonus
+    "who_top_categories": "5",                      # spending by person: named categories before "Everything else"
 }
-NUMERIC_KEYS = {"one_off_threshold", "proposal_flag_pct", "proposal_flag_min", "irregular_income_factor"}
+NUMERIC_KEYS = {"one_off_threshold", "proposal_flag_pct", "proposal_flag_min", "irregular_income_factor",
+                "who_top_categories"}
+OTHER = "Everything else"
+NO_WHO = "No WHO tag"
 
 # Words that say nothing about which asset a loan pays for.
 _LOAN_STOPWORDS = {"account", "loan", "auto", "mortgage", "installment", "inactive", "the", "bank", "credit",
@@ -159,6 +163,7 @@ class _Rules:
         self.flag_pct = float(cfg["proposal_flag_pct"])
         self.flag_min = float(cfg["proposal_flag_min"])
         self.irregular_factor = float(cfg["irregular_income_factor"])
+        self.who_top = max(1, int(float(cfg["who_top_categories"])))
 
     def event_tags(self, tags: list[str]) -> list[str]:
         return [t for t in tags if not _is_who(t) and t not in self.ignore_tags and not self.is_vehicle(t)]
@@ -378,7 +383,8 @@ def _outside(conn, tags: set[str], start: date, end: date) -> dict[str, float]:
 
 
 def _one_offs(txns: list[dict]) -> list[dict]:
-    rows = [{"date": t["date"], "merchant": t["merchant"], "category": t["category"], "amount": _r(_spend(t)),
+    rows = [{"id": t["id"], "date": t["date"], "merchant": t["merchant"], "category": t["category"],
+             "amount": _r(_spend(t)),
              "tags": [x for x in t["tags"] if not _is_who(x)]} for t in _expenses(txns) if t.get("one_off")]
     return sorted(rows, key=lambda r: -r["amount"])
 
@@ -496,24 +502,71 @@ def _data_quality(conn, cur: list[dict], start: date, end: date) -> dict:
     }
 
 
-def _who(cur: list[dict], prior: list[dict]) -> dict:
-    def agg(txns):
-        out = defaultdict(float)
-        for t in _expenses(txns):
-            if t.get("set_aside"):
-                continue
-            for tag in t["tags"]:
-                if _is_who(tag):
-                    out[tag] += _spend(t)
-        return out
+def _who(cur: list[dict], prior: list[dict], top_n: int) -> dict:
+    """Spending by person (WHO tag) and category. The named categories are chosen from spending without
+    one-offs, so the columns stay the same whether a large purchase is included or not; the rest goes to
+    "Everything else". Spending with no WHO tag is its own row, so the rows add up to the year's spending
+    (savings transfers left out)."""
+    def people(t):
+        tags = [x for x in t["tags"] if _is_who(x)]
+        return tags or [NO_WHO]
+
+    def spend_rows(txns):
+        return [t for t in _expenses(txns) if not t.get("set_aside")]
+
+    cur_rows, prior_rows = spend_rows(cur), spend_rows(prior)
+    by_cat = defaultdict(float)
+    for t in cur_rows:
+        if not t.get("one_off"):
+            by_cat[t["category"] or "Uncategorized"] += _spend(t)
+    top = [c for c, _ in sorted(by_cat.items(), key=lambda kv: -kv[1])[:top_n]]
+
+    tot, ptot = defaultdict(float), defaultdict(float)
+    cells = defaultdict(lambda: defaultdict(float))
+    cats, pcats = defaultdict(lambda: defaultdict(float)), defaultdict(lambda: defaultdict(float))
+    for t in cur_rows:
+        c = t["category"] or "Uncategorized"
+        for who in people(t):
+            tot[who] += _spend(t)
+            cells[who][c if c in top else OTHER] += _spend(t)
+            cats[who][c] += _spend(t)
+    for t in prior_rows:
+        for who in people(t):
+            ptot[who] += _spend(t)
+            pcats[who][t["category"] or "Uncategorized"] += _spend(t)
+
+    def own_top(who):
+        base = {c: a for c, a in cats[who].items()}
+        ranked = sorted(((c, a) for c, a in base.items()), key=lambda kv: -kv[1])
+        # rank on spending without one-offs, like the columns
+        no_oo = defaultdict(float)
+        for t in cur_rows:
+            if not t.get("one_off") and who in people(t):
+                no_oo[t["category"] or "Uncategorized"] += _spend(t)
+        named = [c for c, _ in sorted(no_oo.items(), key=lambda kv: -kv[1])[:top_n]]
+        rows = [{"name": c, "amount": _r(base.get(c, 0.0)), "prior_amount": _r(pcats[who].get(c, 0.0))} for c in named]
+        rest = sum(a for c, a in ranked if c not in named)
+        prest = sum(a for c, a in pcats[who].items() if c not in named)
+        rows.append({"name": OTHER, "amount": _r(rest), "prior_amount": _r(prest)})
+        return rows
+
+    names = sorted(set(tot) | set(ptot), key=lambda w: (w == NO_WHO, -tot.get(w, 0.0)))
+    total = sum(tot.values())
+    matrix = [{"tag": w, "cells": {c: _r(cells[w].get(c, 0.0)) for c in top + [OTHER]}, "total": _r(tot.get(w, 0.0)),
+               "prior_total": _r(ptot.get(w, 0.0)), "change": _r(tot.get(w, 0.0) - ptot.get(w, 0.0)),
+               "share_pct": _pct(tot.get(w, 0.0), total)} for w in names]
+    column_totals = {c: _r(sum(cells[w].get(c, 0.0) for w in names)) for c in top + [OTHER]}
 
     def coverage(txns):
         exp = _expenses(txns)
         return _pct(sum(1 for t in exp if t["has_who_tag"]), len(exp))
 
-    c, p = agg(cur), agg(prior)
-    return {"by_tag": _with_prior(c, p, sum(c.values())), "coverage_pct": coverage(cur),
-            "prior_coverage_pct": coverage(prior)}
+    return {"top_categories": top, "matrix": matrix, "column_totals": column_totals, "total": _r(total),
+            "people": [{"tag": w, "total": _r(tot.get(w, 0.0)), "categories": own_top(w)} for w in names
+                       if tot.get(w, 0.0)],
+            "by_tag": [{"name": m["tag"], "amount": m["total"], "prior_amount": m["prior_total"],
+                        "change": m["change"], "share_pct": m["share_pct"]} for m in matrix],
+            "coverage_pct": coverage(cur), "prior_coverage_pct": coverage(prior)}
 
 
 def _round_budget(x: float) -> float:
@@ -523,7 +576,7 @@ def _round_budget(x: float) -> float:
     return float(round(x / step) * step)
 
 
-def _budget(conn, year: int, as_of: date, rules: _Rules, lines: _LineMap) -> dict:
+def _budget(conn, cur: list[dict], year: int, as_of: date, rules: _Rules, lines: _LineMap) -> dict:
     """Planned vs actual per budget line over the year's complete months, then next year's proposed
     monthly amount from everyday spending (tagged events, one-offs and savings transfers left out):
     the last 12 full months' average. A fixed bill is priced at what it costs now instead when it has
@@ -533,10 +586,15 @@ def _budget(conn, year: int, as_of: date, rules: _Rules, lines: _LineMap) -> dic
     months = [f"{year}-{m:02d}-01" for m in range(1, last_full.month + 1)] if last_full.year == year else []
     ytd = defaultdict(lambda: {"planned": 0.0, "actual": 0.0})
     if months:
-        for r in conn.execute(f"SELECT line_id, planned, actual FROM money_budget_lines WHERE month IN "
+        for r in conn.execute(f"SELECT line_id, planned FROM money_budget_lines WHERE month IN "
                               f"({','.join('?' * len(months))}) AND group_type = 'expense'", months):
             ytd[r["line_id"]]["planned"] += r["planned"] or 0.0
-            ytd[r["line_id"]]["actual"] += r["actual"] or 0.0
+        # actuals from the same transactions as the rest of the review (so they follow the one-off toggles)
+        through = last_full.isoformat()
+        for t in _expenses(cur):
+            ln = lines.line(t)
+            if ln and t["date"] <= through:
+                ytd[ln["line_id"]]["actual"] += _spend(t)
 
     base_end = last_full
     base_start = _same_date(base_end + timedelta(days=1), base_end.year - 1)
@@ -626,8 +684,13 @@ def _plan_summary(review: dict) -> dict:
     }
 
 
-def build(year: int | None = None, as_of: date | str | None = None, db_path=None, today: date | None = None) -> dict:
-    """The full review for `year` through `as_of` (default: today for the current year, Dec 31 for a past one)."""
+def build(year: int | None = None, as_of: date | str | None = None, db_path=None, today: date | None = None,
+          *, exclude_ids: frozenset = frozenset(), toggles: bool = True) -> dict:
+    """The full review for `year` through `as_of` (default: today for the current year, Dec 31 for a past one).
+
+    `exclude_ids` leaves those transactions out of the year (used to price each one-off). With `toggles`,
+    the result carries `toggles`: each one-off and how much it adds to every figure, so a report can
+    include or exclude it everywhere (subtract its contributions; see one_off_contributions)."""
     today = today or date.today()
     year = int(year or today.year)
     if isinstance(as_of, str):
@@ -651,6 +714,8 @@ def build(year: int | None = None, as_of: date | str | None = None, db_path=None
                                     f"(history mode for past years)", 1)
         lines = _LineMap(_budget_lines(conn, f"{as_of:%Y-%m}-01") or _budget_lines(conn))
         cur, prior = _load(conn, start, as_of), _load(conn, p_start, p_end)
+        if exclude_ids:
+            cur = [t for t in cur if t["id"] not in exclude_ids]
         _classify(cur, rules, lines)
         _classify(prior, rules, lines)
         coverage = conn.execute("SELECT MIN(date) AS d FROM money_transactions").fetchone()["d"]
@@ -704,8 +769,8 @@ def build(year: int | None = None, as_of: date | str | None = None, db_path=None
             "one_offs": {"items": _one_offs(cur), "total": hl["one_offs"]},
             "net_worth": _networth(conn, year, as_of),
             "trend": trend,
-            "budget": _budget(conn, year, as_of, rules, lines),
-            "who": _who(cur, prior),
+            "budget": _budget(conn, cur, year, as_of, rules, lines),
+            "who": _who(cur, prior, rules.who_top),
             "data_quality": _data_quality(conn, cur, start, as_of),
         }
         nw = review["net_worth"]
@@ -716,7 +781,55 @@ def build(year: int | None = None, as_of: date | str | None = None, db_path=None
         review["next_year"]["summary"] = _plan_summary(review)
     finally:
         conn.close()
+    if toggles and not exclude_ids:
+        review["toggles"] = one_off_contributions(review, year, as_of, db_path, today)
     return review
+
+
+# ---------------------------------------------------------------------------
+# one-off toggles
+# ---------------------------------------------------------------------------
+
+_LIST_KEYS = ("line_id", "tag", "month", "year", "id", "name")
+_NO_TOGGLE = {"toggles", "next_year", "definitions", "data_quality", "prior", "prior_window", "window",
+              "one_offs"}
+
+
+def flatten(obj, prefix: str = "") -> dict[str, float]:
+    """Every number in a review, keyed by a stable path. List items are keyed by their name / tag / month /
+    line id rather than position, so a path means the same figure in two reviews."""
+    out = {}
+    if isinstance(obj, bool) or obj is None:
+        return out
+    if isinstance(obj, (int, float)):
+        out[prefix] = float(obj)
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            if not prefix and k in _NO_TOGGLE:
+                continue
+            out.update(flatten(v, f"{prefix}/{k}" if prefix else str(k)))
+    elif isinstance(obj, list):
+        for i, item in enumerate(obj):
+            key = next((str(item[k]) for k in _LIST_KEYS if isinstance(item, dict) and item.get(k) is not None), str(i))
+            out.update(flatten(item, f"{prefix}/{key}"))
+    return out
+
+
+def one_off_contributions(review: dict, year: int, as_of: date, db_path=None, today: date | None = None) -> dict:
+    """For each one-off: how much each figure drops when that purchase is left out (path -> amount).
+    Sums are exact; a share or rate is exact for one purchase and very close for several at once."""
+    base = flatten(review)
+    items, contrib = [], {}
+    for o in review["one_offs"]["items"]:
+        without = flatten(build(year, as_of, db_path, today, exclude_ids=frozenset({o["id"]}), toggles=False))
+        diff = {}
+        for path, value in base.items():
+            d = value - without.get(path, 0.0)
+            if abs(d) >= 0.005:
+                diff[path] = round(d, 4)
+        items.append({"id": o["id"], "label": f"{o['merchant'] or o['category']} ({o['date']})", "amount": o["amount"]})
+        contrib[o["id"]] = diff
+    return {"items": items, "contributions": contrib}
 
 
 # ---------------------------------------------------------------------------

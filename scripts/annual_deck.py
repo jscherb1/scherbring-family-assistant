@@ -236,7 +236,7 @@ def build_deck(r: dict, n: dict) -> Deck:
 
     # 2. agenda
     s = d.slide("Agenda")
-    agenda = ["The year at a glance", "Income", "Where the money went", "Events, trips and holidays",
+    agenda = ["The year at a glance", "Income", "Where the money went", "Spending by person", "Events, trips and holidays",
               "One-time purchases and vehicles", "Net worth", "Budget check",
               f"Planning {py}: monthly budget", f"Planning {py}: events and trips", "Decisions for today"]
     d.bullets(s, [f"{i + 1}.  {a}" for i, a in enumerate(agenda)], MARGIN, Inches(1.6), Inches(8), Inches(5), 18)
@@ -332,6 +332,28 @@ def build_deck(r: dict, n: dict) -> Deck:
     big = [m for m in months if m["one_offs"]]
     d.note(s, "One-time purchases inside these months: " + ", ".join(f"{m['label']} {m0(m['one_offs'])}" for m in big)
            + "." if big else "")
+
+    # 8b. by person
+    w = r.get("who") or {}
+    if w.get("matrix"):
+        s = d.slide("Spending by person", f"WHO tags · top {len(w['top_categories'])} categories")
+        people = [m for m in w["matrix"] if m["tag"] != "No WHO tag" and (m["total"] or 0) > 0][:9]
+        cats = w["top_categories"] + ["Everything else"]
+        ch = d.chart(s, XL_CHART_TYPE.BAR_STACKED, [m["tag"].replace("WHO - ", "") for m in people][::-1],
+                     [(c, [max(m["cells"].get(c, 0) or 0, 0) for m in people][::-1]) for c in cats],
+                     MARGIN, Inches(1.4), Inches(8.4), Inches(5.0))
+        palette = [ACCENT, RGBColor(0x2E, 0xA0, 0x8F), RGBColor(0xF2, 0xA1, 0x3B), RGBColor(0xD6, 0x5D, 0x8C),
+                   RGBColor(0x8E, 0x6C, 0xD9), RGBColor(0xC7, 0xC7, 0xCC)]
+        for i, ser in enumerate(ch.series):
+            ser.format.fill.solid()
+            ser.format.fill.fore_color.rgb = palette[i % len(palette)]
+        d.table(s, ["Person", "This year", "Last year"],
+                [[m["tag"].replace("WHO - ", ""), m0(m["total"]), m0(m["prior_total"])] for m in people],
+                Inches(9.3), Inches(1.5), Inches(3.4), size=11)
+        d.note(s, f"Savings transfers left out. {pc(w['coverage_pct'])} of this year's transactions carry a WHO tag "
+                  f"(last year {pc(w['prior_coverage_pct'])}), so changes partly reflect tagging."
+                  + (f" Totals include one-time purchases ({m0(r['headline']['one_offs'])} this year)."
+                     if r["headline"]["one_offs"] else ""), Inches(6.55), 12)
 
     # 9. events
     s = d.slide("Events, trips and holidays", f"{m0(r['events']['total'])} · {pc(r['events']['share_pct'])} of spending")

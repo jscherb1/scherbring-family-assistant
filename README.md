@@ -959,11 +959,15 @@ HTML report and a slide deck (`.pptx`, editable charts), with a short Telegram b
   `vendor/monarch-mcp-server/.venv/bin/python scripts/money_sync.py --mode history --since 2024-01-01`.
 - **Agenda:** year at a glance (income, spending, saved, net worth; rest of the year projected
   from last year's same weeks, so December is in it) → income by source, with irregular (bonus)
-  months → where it went (category groups → categories vs the same dates last year; fixed /
-  flexible / non-monthly) → events, trips and holidays (every non-WHO tag, its cost this year and
+  months → where it went (collapsible category groups → categories vs the same dates last year;
+  fixed / flexible / non-monthly) → spending by person (WHO tag × top 5 categories + "Everything
+  else", and each person's own top categories; `who_top_categories` setting) → events, trips and holidays (every non-WHO tag, its cost this year and
   in other years, share of spending) → one-time purchases and vehicles → net worth (by year, by
   month, saved vs markets, and data checks such as a loan with no matching asset) → budget check
   (complete months) → planning next year → decisions for the meeting.
+- **Include / exclude one-time purchases:** the HTML report has a checkbox per one-time purchase
+  (this year the Rivian and a state tax payment); unchecking one takes it out of every figure. The
+  service supplies each purchase's contribution to every number (`toggles` in the review JSON).
 - **Advisor definitions:** the savings rate counts investing and 529 transfers as saved; one-time
   purchases (config `one_off_categories`, or one purchase of `one_off_threshold`+ that isn't a
   fixed bill or a tagged event) are reported apart from run-rate spending.

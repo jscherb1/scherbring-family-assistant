@@ -337,8 +337,10 @@ def test_config_validation(db):
 def cli_db(db, monkeypatch):
     monkeypatch.setattr(ar, "DB_PATH", db)
     real_build = ar.build
-    monkeypatch.setattr(ar, "build", lambda year=None, as_of=None, db_path=None: real_build(year, as_of, db_path,
-                                                                                         today=TODAY))
+    def build(year=None, as_of=None, db_path=None, today=None, **kw):
+        return real_build(year, as_of, db_path, TODAY, **kw)
+
+    monkeypatch.setattr(ar, "build", build)
     return db
 
 
@@ -368,9 +370,10 @@ def test_annual_html_report_renders_every_agenda_section_and_escapes(review, tmp
     n = {"executive_summary": "We saved more.", "decisions": ["Approve the budget"], "data_gaps": ["gap"],
          "telegram_highlights": ["Saved 30%"], "events_note": "Trips <b>cost</b> more."}
     html = finance_report.render_html({**review, "narrative": n}, "annual")
-    for anchor in ("glance", "income", "spending", "events", "oneoffs", "networth", "budget", "next", "decisions"):
+    for anchor in ("glance", "income", "spending", "people", "events", "oneoffs", "networth", "budget", "next",
+                   "decisions"):
         assert f'id="{anchor}"' in html
-    assert "<script>" not in html and "&lt;script&gt;" in html and "&lt;b&gt;cost" in html
+    assert "<script>alert(1)" not in html and "&lt;script&gt;alert(1)" in html and "&lt;b&gt;cost" in html
     assert "RIVIAN ACCOUNT" in html                      # the loan-without-asset callout
     assert "Approve the budget" in html and "2027" in html
     tg = finance_report.build_telegram_summary({**review, "narrative": n}, "annual")
@@ -405,7 +408,7 @@ def test_deck_builds_with_charts(review, tmp_path):
     out = tmp_path / "deck.pptx"
     assert annual_deck.main(["--data-file", str(_dump(review, tmp_path)), "--out", str(out)]) == 0
     prs = Presentation(out)
-    assert len(prs.slides) == 15
+    assert len(prs.slides) == 16
     charts = [sh for s in prs.slides for sh in s.shapes if sh.has_chart]
     assert len(charts) >= 6
     text = " ".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
@@ -439,3 +442,83 @@ def test_history_runs_need_since_and_dont_count_as_fresh(tmp_path):
     assert money.sync_status(db)["has_data"] is False
     counts = money.apply_snapshot({"budgets": [budget("2025-01-01"), budget("2025-02-01")]}, db_path=db)
     assert counts["budget_months"] == 2
+
+
+# ---- spending by person ----
+
+def test_who_matrix_top_categories_ignore_one_offs_and_rows_add_up(review):
+    w = review["who"]
+    assert w["top_categories"] == ["Mortgage / Rent", "Babysitter & Daycare", "Groceries", "School / Tuition",
+                                   "Travel & Vacation"]
+    rows = {m["tag"]: m for m in w["matrix"]}
+    assert set(rows) == {"WHO - Family", "WHO - Kids", "No WHO tag"}
+    fam = rows["WHO - Family"]
+    assert fam["cells"]["Travel & Vacation"] == 3000 and fam["cells"]["Everything else"] == 35000   # the Rivian
+    assert fam["total"] == 38000
+    assert w["matrix"][-1]["tag"] == "No WHO tag"
+    spend_ex_set_aside = review["headline"]["spending"] - review["headline"]["set_aside"]
+    assert round(sum(m["total"] for m in w["matrix"]), 2) == round(spend_ex_set_aside, 2) == w["total"]
+    assert w["column_totals"]["Mortgage / Rent"] == 2000 * 12 + 2600
+
+
+def test_each_person_gets_top_categories_plus_everything_else(review):
+    fam = next(p for p in review["who"]["people"] if p["tag"] == "WHO - Family")
+    names = [c["name"] for c in fam["categories"]]
+    assert names[-1] == "Everything else" and "Rivian" not in names[:-1]
+    assert round(sum(c["amount"] for c in fam["categories"]), 2) == fam["total"]
+
+
+def test_who_top_n_is_configurable(db):
+    ar.set_config("who_top_categories", "2", db_path=db)
+    assert len(ar.build(2026, db_path=db, today=TODAY)["who"]["top_categories"]) == 2
+
+
+# ---- one-off toggles ----
+
+def test_toggles_list_each_one_off_with_its_contributions(review):
+    t = review["toggles"]
+    assert [i["amount"] for i in t["items"]] == [35000, 3000]
+    rivian = t["contributions"][t["items"][0]["id"]]
+    assert rivian["headline/spending"] == 35000
+    assert rivian["headline/one_offs"] == 35000
+    assert rivian["by_group/Auto & Transport/categories/Rivian/amount"] == 35000
+    assert rivian["by_month/2026-11/spending"] == 35000
+    assert rivian["who/matrix/WHO - Family/cells/Everything else"] == 35000
+    assert rivian["budget/lines/c_riv/ytd_actual"] == 35000
+    assert "headline/income" not in rivian
+
+
+def test_subtracting_contributions_matches_a_review_without_the_purchase(db, review):
+    rid = review["toggles"]["items"][0]["id"]
+    without = ar.flatten(ar.build(2026, db_path=db, today=TODAY, exclude_ids=frozenset({rid}), toggles=False))
+    base, contrib = ar.flatten(review), review["toggles"]["contributions"][rid]
+    for path in ("headline/spending", "headline/savings_rate", "headline/saved", "by_month/2026-11/spending",
+                 "events/items/Disney 2026/share_pct", "net_worth/bridge/saved"):
+        assert round(base[path] - contrib.get(path, 0), 2) == round(without[path], 2), path
+
+
+def test_flatten_keys_list_items_by_name_not_position():
+    flat = ar.flatten({"by_group": [{"name": "B", "amount": 2}, {"name": "A", "amount": 1}],
+                       "by_month": [{"month": "2026-01", "spending": 5}], "next_year": {"x": 1}})
+    assert flat == {"by_group/B/amount": 2.0, "by_group/A/amount": 1.0, "by_month/2026-01/spending": 5.0}
+
+
+def test_budget_actuals_come_from_the_reviews_transactions(review):
+    assert _line(review, "Groceries")["ytd_actual"] == 11 * 600
+    assert _line(review, "Rivian")["ytd_actual"] == 35000
+
+
+def test_html_has_toggles_collapsible_groups_and_dynamic_numbers(review):
+    html = finance_report.render_html({**review, "narrative": {}}, "annual")
+    assert 'id="toggles"' in html and html.count('type="checkbox"') == 2
+    assert 'details class="fold"' in html and "Expand all" in html
+    assert 'data-p="headline/spending"' in html and 'id="toggle-data"' in html
+    data = html.split('id="toggle-data">', 1)[1].split("</script>", 1)[0]
+    assert json.loads(data.replace("<\\/", "</"))["items"][0]["amount"] == 35000
+    assert "<script>alert" not in html
+
+
+def test_html_without_one_offs_has_no_toggle_bar(db):
+    r = ar.build(2025, db_path=db, today=TODAY)
+    html = finance_report.render_html({**r, "narrative": {}}, "annual")
+    assert 'id="toggles"' not in html

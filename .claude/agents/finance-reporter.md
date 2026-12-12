@@ -211,7 +211,7 @@ it). A request naming a completed past year ("the 2025 review") uses `--year 202
    ```json
    {
      "executive_summary": "2-4 sentences.",
-     "income_note": "...", "spending_note": "...", "events_note": "...", "net_worth_note": "...",
+     "income_note": "...", "spending_note": "...", "people_note": "...", "events_note": "...", "net_worth_note": "...",
      "budget_note": "...", "looking_ahead": "...",
      "decisions": ["3-6 concrete decisions for the meeting"],
      "data_gaps": ["..."],
@@ -228,6 +228,10 @@ it). A request naming a completed past year ("the 2025 review") uses `--year 202
    - **Income:** name concentration — `income.irregular_months` / `irregular_share_pct` (a bonus
      month) — and what `next_year.summary.savings_rate_without_irregular_income` means: how much the
      household relies on irregular income to save.
+   - **By person:** `who.matrix` (each WHO tag × the top categories + "Everything else") and `who.people`
+     (each person's own top categories). Name who drove the biggest changes, but say when last year's lower
+     WHO coverage (`who.prior_coverage_pct`) makes a change a tagging artifact, and that one-off purchases sit
+     in a person's total (usually Family).
    - **Events:** the meeting reviews where event money went: the biggest tags by `total_cost`,
      holidays (Christmas, Thanksgiving) vs trips, and the share of spending. Mention when a tag's cost
      sits partly in another year. Tags are **not** matched across years; don't claim "Christmas cost
@@ -252,7 +256,10 @@ it). A request naming a completed past year ("the 2025 review") uses `--year 202
    python scripts/finance_report.py --period annual --data-file <review.json> --narrative-file <narrative.json> --out state/finance_reports/annual-<YYYY>-<as-of>.html
    python scripts/annual_deck.py --data-file <review.json> --narrative-file <narrative.json> --out state/finance_reports/annual-<YYYY>-<as-of>-deck.pptx
    ```
-   The first prints `{"html_path", "telegram_summary"}`.
+   The first prints `{"html_path", "telegram_summary"}`. The HTML is interactive: category groups and
+   people expand/collapse, and each one-time purchase has a checkbox that takes it out of every figure.
+   Your narrative doesn't change with the checkboxes, so where a one-off matters, quote both views
+   (with and without it).
 
 5. **Upload both** to the Reports folder (id: `finance_store.py config get --key reports_drive_folder_id`;
    if unset, find-or-create it with `python scripts/drive_upload.py find-folder --parent <drive_folder_id> --name Reports`
