@@ -1,7 +1,16 @@
-"""Finance readers (read-only): the finance agent's tagging history and the reports/planning status.
-Report text and advisor/retirement profile values stay hidden. Live Monarch numbers (budget, review
-queue) come from the snapshot via data/money.py, not from here."""
+"""Finance readers: the finance agent's tagging history, the reports/planning status, and the annual
+review + next-year plan. Report text and advisor/retirement profile values stay hidden. Live Monarch
+numbers (budget, review queue) come from the snapshot via data/money.py.
+
+The annual review and the event plan come straight from the shared service scripts/annual_review.py,
+the same code the finance-reporter agent's annual_review_store.py CLI runs; nothing is computed here."""
+import sys
+from datetime import date
+
 from . import common
+
+sys.path.insert(0, str(common.SCRIPTS_DIR))
+import annual_review as annual_service  # noqa: E402
 
 ADVISOR_FIELDS = ["filing_status", "marginal_tax_bracket", "hsa_eligible_hdhp",
                   "hsa_contribution_ytd", "retirement_contribution_ytd", "term_life_coverage",
@@ -81,3 +90,35 @@ def get_reports():
         "retirement_scenarios": len(retirement.get("scenarios", [])) if isinstance(retirement.get("scenarios"), list) else 0,
         "last_run": last_run,
     }
+
+
+def _years(today: date) -> list[int]:
+    return [today.year - 2, today.year - 1, today.year]
+
+
+@common.guarded
+def get_annual(year=None, today=None):
+    """The annual review (headline, projection, events, next-year summary) for one year."""
+    today = today or date.today()
+    year = int(year or today.year)
+    try:
+        r = annual_service.build(year, db_path=common.db_path(), today=today)
+    except annual_service.AnnualReviewError as exc:
+        return {"error": exc.message, "year": year, "years": _years(today)}
+    r["years"] = _years(today)
+    return r
+
+
+@common.guarded
+def get_plan(plan_year=None, today=None):
+    """Next year's event plan and budget proposals, plus this year's event costs to estimate from."""
+    today = today or date.today()
+    plan_year = int(plan_year or today.year + 1)
+    events = annual_service.list_events(plan_year, db_path=common.db_path())
+    proposals = annual_service.list_proposals(plan_year, db_path=common.db_path())
+    try:
+        ref = annual_service.build(plan_year - 1, db_path=common.db_path(), today=today)["events"]["items"]
+    except annual_service.AnnualReviewError:
+        ref = []
+    return {"plan_year": plan_year, "events": events, "proposals": proposals, "kinds": list(annual_service.EVENT_KINDS),
+            "reference": [{"tag": e["tag"], "total_cost": e["total_cost"]} for e in ref if (e["total_cost"] or 0) >= 50]}
