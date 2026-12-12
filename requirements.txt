@@ -7,6 +7,7 @@ httpx~=0.28  # FastAPI TestClient (dashboard tests)
 playwright~=1.63
 numpy~=2.5
 xlsxwriter~=3.2
+python-pptx~=1.0  # annual review slide deck (scripts/annual_deck.py)
 openpyxl~=3.1
 google-api-python-client~=2.201
 google-auth~=2.60

@@ -34,6 +34,10 @@ update it when you finish or add something. Dates are absolute.
 7. **Delete the leftovers that still contain pre-scrub data** once the above is settled:
    `~/backups/scherbring-mirror-20261005.git` (pre-scrub mirror: it still holds the personal data that
    was scrubbed), `~/work/scrub`, `~/.config/scherbring-assistant/.env.bak`, `the .wslconfig.bak next to your Windows .wslconfig`.
+8a. **Add the Rivian as a vehicle asset in Monarch** (a manual account, like the Atlas and Mazda). The Rivian loan
+   ($30.8k) is on the books with no matching asset, so net worth counts the debt but not the car; that, plus the
+   $35k cash down payment, is most of the ~$85k November 2026 net-worth drop. The annual review flags it under
+   "loans without asset" until it's added.
 8. **Check the Windows backup folder is covered.** Backups land in `C:\Users\<you>\Backups\assistant`.
    Make sure File History or OneDrive includes it, and consider a periodic `wsl --export` of the distro.
 
@@ -74,17 +78,20 @@ Known small gap: the dashboard's context-size figure reads 0 until the first tur
 
 ## Agent follow-ups
 
-9. **Test `annual-financial-review`** (never run on WSL; next real run **2026-11-28**).
-   `retirement-quarterly-review` ran on 2026-10-31 (it hit a `sed` denial, since fixed by a prompt rule; PR #52 fixed the
-   likely cause).
-
-   ```
-   python scripts/scheduler_run_now.py --name annual-financial-review --ignore-gates
-   ```
-   Judge by the Telegram message and the printed debug log, not the `ok` status: look for "did NOT
-   complete", permission denials, and a Drive link. Each run writes a real Drive file (Reports folder) and database
-   rows (`finance_report_log`), so trash the Drive file and delete the rows afterwards, as was done for the weekly and
-   monthly tests on 2026-10-06.
+9. ~~**Test `annual-financial-review`**~~ **Done.** First live scheduled run 2026-11-28: Telegram brief, Drive
+   report and `finance_report_log` row, no permission denials. A review of that output found it incomplete for the
+   family meeting (no event/trip tags, savings rate understated, November net-worth drop undiagnosed, stale budgets,
+   no planning), so it was rebuilt in December 2026 (branch `feat/annual-review-v2`): `scripts/annual_review.py`
+   computes every number from the local snapshot (backfilled to 2024-01-01 with `money_sync.py --mode history`),
+   and the run produces an HTML report and a slide deck with next-year budget proposals and an event plan.
+   Open:
+   - [ ] **Live run of the rebuilt review** (on demand for 2026, then the scheduled run on 2027-11-27):
+     `python scripts/scheduler_run_now.py --name annual-financial-review --ignore-gates`. Check the Telegram brief,
+     both Drive files (HTML + `.pptx`), and that no Monarch budget changed.
+   - [ ] **Approve or decline the 2027 budget proposals** at the family meeting (the `finance` agent applies approved
+     lines; `annual_review_store.py proposals list --year 2027`).
+   - [ ] **Enter 2027 event/trip estimates** (`annual_review_store.py plan add`, or the Reports & planning page).
+   - [ ] Fold a `finance-advisor` recommendations section into the annual report (backlog item).
 9a. **Retirement model improvements (Phases 1-3).** Plan: `docs/superpowers/specs/2026-10-31-retirement-model-review.md`
    (review findings + phased build). Built and merged: Phase 1 (snapshot-derived inputs, capital-market returns,
    glide path, median-path and timing fixes; PR #53) and Phase 2a (taxes, buckets, RMDs, two-person Social

@@ -2,13 +2,115 @@
 
 {% block page_header %}
   <h1>Reports &amp; Planning</h1>
-  <p class="subtitle">Generated spending reports, advisor-profile completeness and retirement-model settings. Figures and profile values aren't shown here.</p>
+  <p class="subtitle">The annual review and next year's plan, generated reports, advisor-profile completeness and retirement-model settings. Advisor and retirement profile values aren't shown here.</p>
 {% endblock %}
 
 {% block content %}
 {% if data.error %}
   <div class="card"><div class="error-state">{{ data.error }}</div></div>
 {% else %}
+  {% set a = annual %}
+  <h2 id="annual">Annual review {% for y in (a.years or []) %}<a class="chip{{ '' if y == a.year else ' muted' }}" href="/finance/reports?year={{ y }}#annual">{{ y }}</a> {% endfor %}</h2>
+  {% if a.error %}
+    <section class="card"><div class="empty-state">{{ a.error }}</div></section>
+  {% else %}
+  {% set hl = a.headline %}
+  <div class="grid stats">
+    <section class="card"><h2>Income</h2><div class="metric">{{ hl.income|money }}</div>
+      <div class="metric-sub">{{ a.window.start }} → {{ a.as_of }}{% if a.prior_window.covered %} · last year {{ a.prior.income|money }}{% endif %}</div></section>
+    <section class="card"><h2>Spending</h2><div class="metric">{{ hl.spending|money }}</div>
+      <div class="metric-sub">everyday {{ hl.everyday_spending|money }} · events {{ hl.events|money }} · one-time {{ hl.one_offs|money }}</div></section>
+    <section class="card"><h2>Savings rate</h2><div class="metric">{{ hl.savings_rate }}%</div>
+      <div class="metric-sub">{{ hl.saved|money }} saved (investing &amp; 529 transfers count) · {{ hl.savings_rate_ex_one_offs }}% without one-time purchases</div></section>
+    <section class="card"><h2>Net worth</h2><div class="metric">{{ a.net_worth.current|money }}</div>
+      <div class="metric-sub">{% if a.net_worth.change is not none %}{{ '+' if a.net_worth.change >= 0 }}{{ a.net_worth.change|money }} this year{% endif %}</div></section>
+  </div>
+  <div class="stack">
+    {% if a.projection %}<p class="footnote">Full year projected: {{ a.projection.full_year_spending|money }} spent, {{ a.projection.full_year_savings_rate }}% savings rate (rest of the year from {{ a.projection.basis }}).</p>{% endif %}
+    {% if a.data_quality.loans_without_asset %}<p class="footnote">⚠ {% for l in a.data_quality.loans_without_asset %}{{ l.loan }} ({{ l.balance|money }} owed) has no matching asset in Monarch, so net worth counts the debt but not what it bought.{% endfor %}</p>{% endif %}
+    {% if a.events['items'] %}
+    <section class="card card-table">
+      <table class="tbl" data-limit="8">
+        <thead><tr><th>Event / trip tag</th><th class="num">This year</th><th class="num">Total cost</th><th class="num">Share</th></tr></thead>
+        <tbody>{% for e in a.events['items'] %}<tr><td>{{ e.tag }}</td><td class="num">{{ e.amount|money }}</td><td class="num">{{ e.total_cost|money }}</td><td class="num">{{ e.share_pct }}%</td></tr>{% endfor %}</tbody>
+      </table>
+    </section>
+    <p class="footnote">{{ a.events.total|money }} across {{ a.events['items']|length }} tags, {{ a.events.share_pct }}% of spending. Total cost includes amounts under the same tag paid in other years.</p>
+    {% endif %}
+    {% if a.who and a.who.people %}
+    <section class="card card-table">
+      <table class="tbl">
+        <thead><tr><th>Person (WHO tag)</th><th class="num">This year</th><th class="num">Last year</th><th>Biggest categories</th></tr></thead>
+        <tbody>{% for p in a.who.people %}{% set m = (a.who.matrix|selectattr('tag', 'equalto', p.tag)|list)[0] %}
+          <tr><td>{{ p.tag|replace('WHO - ', '') }}</td><td class="num">{{ p.total|money }}</td><td class="num">{{ m.prior_total|money }}</td>
+            <td class="muted">{% for c in p.categories[:3] if c.name != 'Everything else' %}{{ c.name }} {{ c.amount|money }}{{ ' · ' if not loop.last }}{% endfor %}</td></tr>{% endfor %}</tbody>
+      </table>
+    </section>
+    <p class="footnote">Savings transfers left out; one-time purchases are included (the full report can toggle them). {{ a.who.coverage_pct }}% of this year's transactions carry a WHO tag (last year {{ a.who.prior_coverage_pct }}%).</p>
+    {% endif %}
+    {% set last_annual = data.last_by_period.get('annual') if not data.error else none %}
+    {% if last_annual and last_annual.drive_url and last_annual.drive_url.startswith('https://') %}<p class="footnote">Latest full report and slide deck: <a href="{{ last_annual.drive_url }}" rel="noopener noreferrer" target="_blank">open in Drive</a> ({{ last_annual.range_end }}).</p>{% endif %}
+  </div>
+  {% endif %}
+
+  {% set p = plan %}
+  <h2 id="plan">Planning {{ p.plan_year }}</h2>
+  {% if error %}<div class="card"><div class="error-state">{{ error }}</div></div>{% endif %}
+  {% if p.error %}
+    <section class="card"><div class="error-state">{{ p.error }}</div></section>
+  {% else %}
+  <section class="card">
+    <h2>Events &amp; trips ({{ p.events.total|money }})</h2>
+    <p class="footnote">High-level estimates for direction; they show on the review's slide deck. The agent can add them too ("plan $6,000 for Disney in {{ p.plan_year }}").</p>
+    {% if p.events['items'] %}
+    <table class="tbl">
+      <thead><tr><th>Event</th><th>Kind</th><th>Month</th><th class="num">Estimate</th><th></th></tr></thead>
+      <tbody>{% for e in p.events['items'] %}
+        <tr><td>{{ e.name }}{% if e.reference_tag %} <span class="muted">(from {{ e.reference_tag }})</span>{% endif %}{% if e.notes %}<div class="muted">{{ e.notes }}</div>{% endif %}</td>
+          <td>{{ e.kind }}</td><td>{{ ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][e.month - 1] if e.month else '—' }}</td>
+          <td class="num">{{ e.estimate|money }}</td>
+          <td><details><summary>Edit</summary>
+            <form method="post" action="/finance/plan/{{ e.id }}/update" class="form-row">
+              <input type="hidden" name="plan_year" value="{{ p.plan_year }}">
+              <label class="field grow"><span>Name</span><input name="name" value="{{ e.name }}" maxlength="80"></label>
+              <label class="field narrow"><span>Estimate</span><input name="estimate" value="{{ e.estimate|int }}" inputmode="decimal"></label>
+              <label class="field"><span>Kind</span><select name="kind">{% for k in p.kinds %}<option{{ ' selected' if k == e.kind }}>{{ k }}</option>{% endfor %}</select></label>
+              <label class="field narrow"><span>Month</span><input name="month" type="number" min="1" max="12" value="{{ e.month or '' }}"></label>
+              <label class="field grow"><span>Notes</span><input name="notes" value="{{ e.notes or '' }}" maxlength="200"></label>
+              <button class="button" type="submit">Save</button>
+            </form>
+            <form method="post" action="/finance/plan/{{ e.id }}/delete"><input type="hidden" name="plan_year" value="{{ p.plan_year }}"><button class="link-button danger" type="submit">Delete</button></form>
+          </details></td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<div class="empty-state">No {{ p.plan_year }} estimates yet.</div>{% endif %}
+    <h3>Add an estimate</h3>
+    <form method="post" action="/finance/plan" class="form-row">
+      <input type="hidden" name="plan_year" value="{{ p.plan_year }}">
+      <label class="field grow"><span>Event or trip</span><input name="name" required maxlength="80" placeholder="e.g. Christmas, Branson trip"></label>
+      <label class="field narrow"><span>Estimate</span><input name="estimate" required inputmode="decimal" placeholder="$"></label>
+      <label class="field"><span>Kind</span><select name="kind">{% for k in p.kinds %}<option{{ ' selected' if k == 'event' }}>{{ k }}</option>{% endfor %}</select></label>
+      <label class="field narrow"><span>Month</span><input name="month" type="number" min="1" max="12"></label>
+      <label class="field"><span>Based on (tag)</span><input name="reference_tag" list="ref-tags" maxlength="80"></label>
+      <button class="button" type="submit">Add</button>
+    </form>
+    <datalist id="ref-tags">{% for r in p.reference %}<option value="{{ r.tag }}">{{ r.total_cost|money }}</option>{% endfor %}</datalist>
+    {% if p.reference %}<p class="footnote">Last year for reference: {% for r in p.reference[:8] %}{{ r.tag }} {{ r.total_cost|money }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+  </section>
+
+  <section class="card card-table">
+    <h2>Proposed {{ p.plan_year }} budget changes</h2>
+    {% if p.proposals['items'] %}
+    <table class="tbl" data-limit="10">
+      <thead><tr><th>Budget line</th><th class="num">Monarch now</th><th class="num">Proposed</th><th>Status</th></tr></thead>
+      <tbody>{% for r in p.proposals['items'] %}<tr><td>{{ r.name }}</td><td class="num">{{ r.current_planned|money }}</td><td class="num">{{ r.proposed|money }}</td>
+        <td><span class="pill{{ ' pill-ok' if r.status == 'applied' else (' pill-warn' if r.status == 'proposed' else '') }}">{{ r.status }}</span></td></tr>{% endfor %}</tbody>
+    </table>
+    <p class="footnote">Monthly amounts. Monarch only changes for lines you approve: tell the assistant which ones ("apply the {{ p.plan_year }} budget changes for Groceries and Tuition").</p>
+    {% else %}<div class="empty-state">No proposals yet; the annual review creates them.</div>{% endif %}
+  </section>
+  {% endif %}
+
+  <h2>Reports</h2>
   <div class="grid stats">
     {% for period in ('weekly', 'monthly', 'annual') %}
       {% set r = data.last_by_period.get(period) %}

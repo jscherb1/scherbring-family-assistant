@@ -209,7 +209,7 @@ def client(state):
     "/family", "/family/memories", "/api/family/profile", "/api/family/memories",
     "/hyvee", "/fitness", "/api/hyvee", "/api/fitness",
     "/finance", "/finance/tagging", "/finance/reports", "/api/finance/overview", "/api/finance/tagging",
-    "/api/finance/reports",
+    "/api/finance/reports", "/finance/reports?year=2025", "/api/finance/annual", "/api/finance/annual/plan",
     "/golf", "/golf/courses", "/api/golf", "/api/golf/courses",
     "/habits", "/habits?owner=Justin", "/api/habits", "/habits/analysis", "/api/habits/analysis",
     "/review", "/review?show=all", "/review?show=dismissed", "/api/review",
@@ -349,7 +349,8 @@ def test_read_only_except_allowlisted_write_routes(client):
                "/chores/kids", "/chores/kids/{kid_id}/update", "/chores/chores", "/chores/chores/{chore_id}/update",
                "/chores/payout", "/chores/backfill", "/chores/undo",
                "/kids/{kid_id}/chores/{chore_id}/done", "/kids/{kid_id}/chores/{chore_id}/undo",
-               "/reconnect/drive/start", "/reconnect/drive/complete", "/reconnect/monarch/recheck", "/finance/refresh", "/home/ha/act", "/home/ha/dismiss", "/home/ha/restore"}
+               "/reconnect/drive/start", "/reconnect/drive/complete", "/reconnect/monarch/recheck", "/finance/refresh",
+               "/finance/plan", "/finance/plan/{event_id}/update", "/finance/plan/{event_id}/delete", "/home/ha/act", "/home/ha/dismiss", "/home/ha/restore"}
     writes = {r.path for r in app.routes
               if getattr(r, "methods", None) and r.methods & {"POST", "PUT", "PATCH", "DELETE"}}
     assert writes <= allowed, f"unexpected write routes: {writes - allowed}"
@@ -1580,3 +1581,77 @@ def test_training_ui_and_service_share_data(client, state):
     page = client.get("/training").text
     mi = svc.summary(db_path=db)["total_distance_mi"]
     assert f"{mi:g}" in page and f"{svc.summary(db_path=db)['activities']}</dd>" in page
+
+
+# ---- annual review + next-year plan (shared service: scripts/annual_review.py) ----
+
+def seed_annual(state):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import money
+
+    year = datetime.now().year
+    items = []
+    for m in range(1, 13):
+        for y in (year - 1, year):
+            d = f"{y}-{m:02d}-02"
+            if d > datetime.now().date().isoformat():
+                continue
+            items += [{"id": f"i{y}{m}", "date": d, "amount": 5000, "category": "Pay", "category_group": "Income",
+                       "group_type": "income", "tags": []},
+                      {"id": f"g{y}{m}", "date": d, "amount": -800, "category": "Groceries",
+                       "category_group": "Groceries & Alcohol", "group_type": "expense", "tags": ["WHO - Family"]}]
+    items.append({"id": "trip", "date": f"{year}-01-02", "amount": -1500, "category": "Hotel", "category_group": "Travel",
+                  "group_type": "expense", "tags": ["Beach Trip <b>"]})
+    money.apply_snapshot({"transactions": {"start": f"{year - 1}-01-01", "end": datetime.now().date().isoformat(),
+                                           "items": items}}, db_path=state / "agent_results.db")
+
+
+def test_annual_review_card_matches_the_service(client, state):
+    import annual_review
+
+    seed_annual(state)
+    year = datetime.now().year
+    page = client.get("/finance/reports").text
+    svc = annual_review.build(year, db_path=state / "agent_results.db")
+    api = client.get("/api/finance/annual").json()
+    assert api["headline"] == svc["headline"] and api["events"]["total"] == svc["events"]["total"]
+    assert f"Annual review" in page and "Beach Trip &lt;b&gt;" in page and "Beach Trip <b>" not in page
+    assert f"Planning {year + 1}" in page
+    assert "Person (WHO tag)" in page and api["who"]["people"] == svc["who"]["people"]
+
+
+def test_annual_review_without_data_shows_a_message(client):
+    page = client.get("/finance/reports").text
+    assert "no transactions on file" in page
+
+
+def test_event_plan_add_update_delete_via_ui(client, state):
+    seed_annual(state)
+    py = datetime.now().year + 1
+    r = client.post("/finance/plan", data={"plan_year": str(py), "name": "Disney <i>", "estimate": "6000",
+                                           "kind": "vacation", "month": "3"}, follow_redirects=False)
+    assert r.status_code == 303 and "#plan" in r.headers["location"]
+    plan = client.get(f"/api/finance/annual/plan?year={py}").json()
+    (ev,) = plan["events"]["items"]
+    assert ev["name"] == "Disney <i>" and ev["estimate"] == 6000 and ev["month"] == 3
+    page = client.get("/finance/reports").text
+    assert "Disney &lt;i&gt;" in page and "Disney <i>" not in page
+
+    client.post(f"/finance/plan/{ev['id']}/update", data={"plan_year": str(py), "name": "Disney", "estimate": "6500",
+                                                         "kind": "vacation", "month": ""})
+    ev2 = client.get(f"/api/finance/annual/plan?year={py}").json()["events"]["items"][0]
+    assert ev2["estimate"] == 6500 and ev2["month"] is None
+
+    bad = client.post("/finance/plan", data={"plan_year": str(py), "name": "X", "estimate": "lots"},
+                      follow_redirects=False)
+    assert "error=" in bad.headers["location"]
+    client.post(f"/finance/plan/{ev['id']}/delete", data={"plan_year": str(py)})
+    assert client.get(f"/api/finance/annual/plan?year={py}").json()["events"]["items"] == []
+
+
+def test_event_plan_writes_are_same_origin_only(client):
+    py = datetime.now().year + 1
+    r = client.post("/finance/plan", data={"plan_year": str(py), "name": "X", "estimate": "1"},
+                    headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    assert client.get(f"/api/finance/annual/plan?year={py}").json()["events"]["items"] == []
