@@ -890,16 +890,19 @@ def add_event(plan_year: int, name: str, estimate: float, *, kind: str = "event"
 
 
 def update_event(event_id: str, db_path=None, **fields) -> dict:
+    """Change some fields of a planned event. month=0 clears the month."""
     allowed = {"name", "estimate", "kind", "month", "reference_tag", "notes"}
     fields = {k: v for k, v in fields.items() if k in allowed and v is not None}
     get_event(event_id, db_path)
     if not fields:
         raise AnnualReviewError("nothing to change")
-    _event_fields(fields.get("name"), fields.get("estimate"), fields.get("kind"), fields.get("month"))
+    clear_month = fields.get("month") in (0, "0")
+    _event_fields(fields.get("name"), fields.get("estimate"), fields.get("kind"),
+                  None if clear_month else fields.get("month"))
     if "estimate" in fields:
         fields["estimate"] = float(fields["estimate"])
     if "month" in fields:
-        fields["month"] = int(fields["month"]) or None
+        fields["month"] = None if clear_month else int(fields["month"])
     conn = connect(db_path)
     try:
         sets = ", ".join(f"{k} = ?" for k in fields)
