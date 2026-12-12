@@ -1617,6 +1617,7 @@ def test_annual_review_card_matches_the_service(client, state):
     assert api["headline"] == svc["headline"] and api["events"]["total"] == svc["events"]["total"]
     assert f"Annual review" in page and "Beach Trip &lt;b&gt;" in page and "Beach Trip <b>" not in page
     assert f"Planning {year + 1}" in page
+    assert "Person (WHO tag)" in page and api["who"]["people"] == svc["who"]["people"]
 
 
 def test_annual_review_without_data_shows_a_message(client):

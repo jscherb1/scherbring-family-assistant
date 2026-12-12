@@ -37,6 +37,17 @@
     </section>
     <p class="footnote">{{ a.events.total|money }} across {{ a.events['items']|length }} tags, {{ a.events.share_pct }}% of spending. Total cost includes amounts under the same tag paid in other years.</p>
     {% endif %}
+    {% if a.who and a.who.people %}
+    <section class="card card-table">
+      <table class="tbl">
+        <thead><tr><th>Person (WHO tag)</th><th class="num">This year</th><th class="num">Last year</th><th>Biggest categories</th></tr></thead>
+        <tbody>{% for p in a.who.people %}{% set m = (a.who.matrix|selectattr('tag', 'equalto', p.tag)|list)[0] %}
+          <tr><td>{{ p.tag|replace('WHO - ', '') }}</td><td class="num">{{ p.total|money }}</td><td class="num">{{ m.prior_total|money }}</td>
+            <td class="muted">{% for c in p.categories[:3] if c.name != 'Everything else' %}{{ c.name }} {{ c.amount|money }}{{ ' · ' if not loop.last }}{% endfor %}</td></tr>{% endfor %}</tbody>
+      </table>
+    </section>
+    <p class="footnote">Savings transfers left out; one-time purchases are included (the full report can toggle them). {{ a.who.coverage_pct }}% of this year's transactions carry a WHO tag (last year {{ a.who.prior_coverage_pct }}%).</p>
+    {% endif %}
     {% set last_annual = data.last_by_period.get('annual') if not data.error else none %}
     {% if last_annual and last_annual.drive_url and last_annual.drive_url.startswith('https://') %}<p class="footnote">Latest full report and slide deck: <a href="{{ last_annual.drive_url }}" rel="noopener noreferrer" target="_blank">open in Drive</a> ({{ last_annual.range_end }}).</p>{% endif %}
   </div>
