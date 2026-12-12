@@ -94,3 +94,67 @@ def test_reconnect_pages_and_same_origin_guard(monkeypatch, tmp_path):
     assert c.post("/reconnect/drive/start", headers={"origin": "http://evil.example"}).status_code == 403
     r = c.post("/reconnect/drive/complete", data={"pasted": "junk"})
     assert r.status_code == 200 and "doesn" in r.text
+
+
+# ---- Monarch re-check ----
+
+@pytest.fixture
+def monarch_env(tmp_path, monkeypatch):
+    import credential_check as cc
+    import system_health
+    monkeypatch.setattr(cc, "STATE_FILE", tmp_path / "cred.json")
+    (tmp_path / "cred.json").write_text(json.dumps({"monarch": {"status": "dead", "last_alert_at": "2026-12-06T09:30:00-06:00"}}))
+    monkeypatch.setattr(system_health, "telegram_notify", None)
+    monkeypatch.setattr(system_health, "run_checks", lambda *a, **k: [])
+    return cc, system_health, tmp_path
+
+
+def _status(system_health, db, key):
+    return {s["key"]: s for s in system_health.get_status(db_path=db)}[key]
+
+
+def test_recheck_monarch_ok_clears_stale_status_and_syncs(monarch_env, monkeypatch):
+    cc, sh, tmp = monarch_env
+    db = tmp / "t.db"
+    monkeypatch.setattr(cc, "probe_monarch", lambda: "ok")
+    run = mock.Mock(return_value=mock.Mock(stdout='noise\n{"status": "ok", "mode": "quick"}\n'))
+    monkeypatch.setattr("subprocess.run", run)
+    out = reauth.recheck_monarch(db_path=db)
+    assert out == {"system": "monarch", "ok": True, "detail": "live read worked", "synced": "ok"}
+    assert json.loads((tmp / "cred.json").read_text())["monarch"]["status"] == "ok"
+    assert "last_alert_at" not in json.loads((tmp / "cred.json").read_text())["monarch"]
+    assert _status(sh, db, "monarch")["status"] == "ok"
+    assert "money_sync.py" in " ".join(run.call_args.args[0])
+
+
+def test_recheck_monarch_dead_marks_down_and_skips_sync(monarch_env, monkeypatch):
+    cc, sh, tmp = monarch_env
+    db = tmp / "t.db"
+    monkeypatch.setattr(cc, "probe_monarch", lambda: "dead")
+    run = mock.Mock()
+    monkeypatch.setattr("subprocess.run", run)
+    out = reauth.recheck_monarch(db_path=db)
+    assert out["ok"] is False and out["synced"] is None
+    run.assert_not_called()
+    assert json.loads((tmp / "cred.json").read_text())["monarch"]["status"] == "dead"
+
+
+def test_recheck_cli_and_unknown_system(monarch_env, monkeypatch, capsys):
+    cc, sh, tmp = monarch_env
+    monkeypatch.setattr(cc, "probe_monarch", lambda: "unknown")
+    assert reauth_store.main(["recheck", "drive"]) == 2
+    assert "recheck supports" in capsys.readouterr().err
+
+
+def test_monarch_recheck_route_guard_and_shared_service(monkeypatch):
+    from fastapi.testclient import TestClient
+    from dashboard.app import app
+    from dashboard.data import reauth as data
+    c = TestClient(app)
+    assert "Re-check now" in c.get("/reconnect").text
+    assert c.post("/reconnect/monarch/recheck", headers={"origin": "http://evil.example"}).status_code == 403
+    calls = []
+    monkeypatch.setattr(data.service, "recheck_monarch",
+                        lambda **k: calls.append(k) or {"system": "monarch", "ok": True, "detail": "live read worked", "synced": "ok"})
+    r = c.post("/reconnect/monarch/recheck")
+    assert r.status_code == 200 and "Monarch is working" in r.text and len(calls) == 1  # same service as the CLI

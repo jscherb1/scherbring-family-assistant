@@ -50,7 +50,19 @@ def main(argv: list[str]) -> int:
     if key == "monarch":
         cc.record_login("monarch")
     print(f"\nChecking {label} again...")
-    status = cc.PROBES[key]()
+    if key == "monarch":
+        import reauth
+
+        try:  # real read, update the dashboard status, quick sync
+            res = reauth.recheck_monarch()
+            status = "ok" if res["ok"] else "dead"
+            if res.get("synced"):
+                print(f"Quick money sync: {res['synced']}")
+        except Exception as exc:  # noqa: BLE001 - fall back to the plain probe
+            print(f"(status refresh failed: {exc})")
+            status = cc.PROBES[key]()
+    else:
+        status = cc.PROBES[key]()
     print(f"{label}: {'working' if status == 'ok' else 'STILL NOT WORKING (' + status + ')'}")
     return 0 if status == "ok" else 1
 

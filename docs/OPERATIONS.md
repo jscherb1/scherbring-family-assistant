@@ -213,7 +213,7 @@ Drive still needs the approval click.
 | System | Lasts about | Re-login |
 |---|---|---|
 | Google Drive | 7 days while the OAuth app is in *Testing* | `.venv/bin/python scripts/drive_upload.py auth` (open the printed URL, approve). See `docs/retirement-drive-setup.md` for publishing the app so this stops being weekly. |
-| Monarch | about 2 weeks | `cd vendor/monarch-mcp-server && .venv/bin/python login_setup.py`, choose option 1, paste the cookie header from app.monarch.com |
+| Monarch | about 2 weeks | Run the **Monarch Login** shortcut (`scripts/monarch_login.py`: the paste is visible and failures print the reason), then it re-checks and syncs by itself. To refresh statuses without logging in again: dashboard Reconnect > Monarch > **Re-check now**, or `python scripts/reauth_store.py recheck monarch` |
 
 Things that look like bugs but are not:
 - The Monarch tool `check_auth_status` says "not authenticated" even when the login works. Judge by

@@ -16,9 +16,14 @@ import system_health  # noqa: E402
 ReauthError = service.ReauthError
 
 
+def recheck_monarch():
+    return service.recheck_monarch(db_path=common.db_path())
+
+
 @common.guarded
 def get_status():
     health = {s["key"]: s for s in system_health.get_status(db_path=common.db_path())}
-    return {"systems": [health[k] for k in ("drive", "hyvee") if k in health],
+    return {"systems": [health[k] for k in ("drive", "hyvee", "monarch", "money_sync") if k in health],
             "hyvee_login_age_days": hyvee_connection.login_age_days(),
+            "monarch_steps": service.MONARCH_STEPS,
             "hyvee_fix": hyvee_connection.LOGIN_FIX.format(repo="<repo>")}

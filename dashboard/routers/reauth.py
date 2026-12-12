@@ -51,3 +51,17 @@ def drive_complete(request: Request, pasted: str = Form("")):
         ok, err = None, e.message
     return render(request, "reauth/index.html", "health", "reconnect", "Reconnect", data=data.get_status(),
                   drive=None, error=err, ok=ok)
+
+
+@router.post("/reconnect/monarch/recheck", include_in_schema=False)
+def monarch_recheck(request: Request):
+    if (b := _blocked(request)):
+        return b
+    res = data.recheck_monarch()
+    if res["ok"]:
+        ok = "Monarch is working" + (f"; quick sync: {res['synced']}." if res["synced"] else ".")
+        err = None
+    else:
+        ok, err = None, f"Monarch still looks {res['detail']}. Run the Monarch Login shortcut, then re-check."
+    return render(request, "reauth/index.html", "health", "reconnect", "Reconnect", data=data.get_status(),
+                  drive=None, error=err, ok=ok)

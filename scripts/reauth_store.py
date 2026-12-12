@@ -5,6 +5,7 @@ Usage:
     python scripts/reauth_store.py start drive
     python scripts/reauth_store.py complete drive "<pasted http://localhost/callback?code=... address>"
     python scripts/reauth_store.py verify drive
+    python scripts/reauth_store.py recheck monarch   # real read, refresh statuses, quick sync
 
 JSON on stdout. Errors are {"error": ...} on stderr; exit 1 = not possible right now, 2 = bad input.
 """
@@ -23,6 +24,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("start", "verify"):
         sub.add_parser(name).add_argument("system")
+    sub.add_parser("recheck").add_argument("system")
     c = sub.add_parser("complete")
     c.add_argument("system")
     c.add_argument("pasted")
@@ -32,6 +34,10 @@ def main(argv=None) -> int:
             out = reauth.start(a.system)
         elif a.cmd == "complete":
             out = reauth.complete(a.system, a.pasted)
+        elif a.cmd == "recheck":
+            if a.system != "monarch":
+                raise reauth.ReauthError("recheck supports: monarch")
+            out = reauth.recheck_monarch()
         else:
             out = reauth.verify(a.system)
     except reauth.ReauthError as e:
