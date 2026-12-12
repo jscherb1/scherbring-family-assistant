@@ -47,14 +47,17 @@ You (Telegram) → telegram_bridge.py → inbox (SQLite) → agent_worker.py (Cl
 | `scripts/fitness_store.py` | Zero-dep CLI for fitness data (workout-library cache sync/list, weekly-plan add/list/update sub-commands) |
 | `scripts/fitness/` | Playwright + API browser layer for COROS Training Hub — `login_test.py` (session), `library_sync.py` (Workout Library scrape), `workout_sync.py` (logs the Workouts habit from recorded COROS activities; daily `workouts-habit-sync` task), `schedule_ops.py` (list-week / add-existing-workout / remove-workout, via the real Coros API, not drag-and-drop), `coros_web.py` (selector/URL/endpoint constants), `coros_session.py` (shared helpers), `coros_mcp.py` (OAuth client for COROS's official MCP server: sleep, steps, stress; one-time sign-in via `auth-url` / `auth-finish`, token in `state/coros_mcp_token.json`) |
 | `.claude/agents/finance.md` | Finance subagent (Phase 1) — Monarch transaction review + WHO tagging, rule proposals, historical sweeps |
-| `.claude/agents/finance-reporter.md` | Finance-reporter subagent (Phases 2 & 4) — weekly/monthly/annual spending-summary HTML reports to Drive + Telegram brief |
+| `.claude/agents/finance-reporter.md` | Finance-reporter subagent (Phases 2 & 4) — weekly/monthly spending-summary HTML reports to Drive + Telegram brief, and the annual family financial review (HTML report + slide deck, next-year event plan) |
 | `.claude/agents/retirement.md` | Retirement subagent (Phase 3) — Monte Carlo projection + editable `.xlsx` modeling workbook to Drive; owns "can we afford X" what-ifs |
 | `.claude/agents/finance-advisor.md` | Finance-advisor subagent (Phase 5) — on-demand, read-only proactive recommendations engine (idle cash, debt, tax-advantaged, tax-loss, insurance/estate + directional ideas) |
 | `scripts/money.py` | Shared Money service over the local Monarch snapshot (budget vs plan with red/yellow/green, spending vs normal, savings rate, runway, net worth, review queue, reconciling the tagging log). Used by `money_store.py` and the `/finance` dashboard pages |
 | `scripts/money_store.py` | Zero-dep CLI over `money.py` for the `finance` agent (`overview`, `budget`, `spending`, `review`, `sync-status`, `config`) |
-| `scripts/money_sync.py` | Pulls Monarch into the snapshot tables (runs with the vendored Monarch venv; `assistant-money-sync.timer`) |
+| `scripts/money_sync.py` | Pulls Monarch into the snapshot tables (runs with the vendored Monarch venv; `assistant-money-sync.timer`); `--mode history --since <date>` backfills earlier years for the annual review |
 | `scripts/finance_store.py` | Zero-dep CLI for finance working-state (who-map / tagging log / rule proposals / report log / config sub-commands) |
-| `scripts/finance_report.py` | Renders self-contained HTML spending reports (`--period weekly|monthly|annual`) |
+| `scripts/finance_report.py` | Renders self-contained HTML spending reports (`--period weekly|monthly`, or `annual` from the review JSON + a narrative file) |
+| `scripts/annual_review.py` | Annual financial review service: every number for the year-end meeting (savings rate, categories, events by tag, one-offs, net worth, budget check, proposed next-year budget) from the local snapshot, plus the next-year event plan and budget proposals |
+| `scripts/annual_review_store.py` | CLI over `annual_review.py` (`build`, `plan add|list|update|delete`, `proposals list|mark`, `config`) |
+| `scripts/annual_deck.py` | Renders the annual review as a 16:9 `.pptx` slide deck with editable charts (python-pptx) |
 | `scripts/retirement.py` | Shared retirement service: classifies Monarch-snapshot accounts into buckets (pretax/Roth/HSA/taxable/cash/kids), derives balance, allocation and savings, resolves assumptions, runs the model, builds the workbook payload |
 | `scripts/retirement_store.py` | Retirement CLI for the `retirement` and `finance-advisor` agents (`inputs`, `accounts`, `securities`, `config`, `run`, `workbook`) |
 | `scripts/retirement_model.py` | Monte Carlo retirement engine (numpy) — capital-market-priced allocation with a glide path, success probability ± noise, percentile bands in nominal and today's dollars, base + what-if scenarios |
@@ -64,7 +67,7 @@ You (Telegram) → telegram_bridge.py → inbox (SQLite) → agent_worker.py (Cl
 | `scripts/retirement_workbook.py` | Builds the user-editable `.xlsx` retirement modeling workbook (xlsxwriter) |
 | `scripts/drive_upload.py` | Path-based Google Drive upload/in-place-update CLI (own OAuth token) for the binary `.xlsx` workbook |
 | `.mcp.json` | Project MCP config (Todoist HTTP/OAuth, local `ha`, vendored `monarch`). Gitignored. See `.mcp.json.example`. |
-| `state/schema.sql` | SQLite schema for `agent_results`, `recipes`, `scheduled_tasks`, `scheduled_task_runs`, `kid_memories`, `kid_memory_triggers`, `lawn_garden_plants`, `lawn_garden_products`, `lawn_garden_program`, `lawn_garden_treatments`, `lawn_garden_issues`, `lawn_garden_config`, `profile_people`, `profile_people_facts`, `profile_facts`, `weather_config`, `weather_alerts`, `home_maintenance_items`, `home_maintenance_completions`, `hyvee_purchase_history`, `hyvee_item_prefs`, `hyvee_feedback_log`, `hyvee_cart_runs`, `finance_who_map`, `finance_tag_log`, `finance_rule_proposals`, `finance_report_log`, `finance_config`, `money_sync_runs`, `money_accounts`, `money_transactions`, `money_budget_totals`, `money_budget_lines`, `money_networth_history`, `money_recurring`, `money_holdings`, `money_config`, `fitness_workout_library`, `fitness_weekly_plans`, `habits`, `habit_logs`, `habit_config`, `golf_rounds`, `golf_courses`, `golf_config`, `day_ratings`, `insight_daily`, `insight_reports`, `journal_questions`, `journal_answers`, `calendar_load`, `hub_items`, `system_health`, `chore_kids`, `chores`, `chore_assignments`, `chore_completions`, `chore_ledger`, `chore_config`, `ha_health_runs`, `review_runs`, `review_findings`, `rivian_trips`, `rivian_drain`, `rivian_sync`, `activities`, `activity_zone_time`, `training_config` |
+| `state/schema.sql` | SQLite schema for `agent_results`, `recipes`, `scheduled_tasks`, `scheduled_task_runs`, `kid_memories`, `kid_memory_triggers`, `lawn_garden_plants`, `lawn_garden_products`, `lawn_garden_program`, `lawn_garden_treatments`, `lawn_garden_issues`, `lawn_garden_config`, `profile_people`, `profile_people_facts`, `profile_facts`, `weather_config`, `weather_alerts`, `home_maintenance_items`, `home_maintenance_completions`, `hyvee_purchase_history`, `hyvee_item_prefs`, `hyvee_feedback_log`, `hyvee_cart_runs`, `finance_who_map`, `finance_tag_log`, `finance_rule_proposals`, `finance_report_log`, `finance_config`, `money_sync_runs`, `money_accounts`, `money_transactions`, `money_budget_totals`, `money_budget_lines`, `money_networth_history`, `money_recurring`, `money_holdings`, `money_config`, `annual_event_plan`, `annual_budget_proposals`, `annual_review_config`, `fitness_workout_library`, `fitness_weekly_plans`, `habits`, `habit_logs`, `habit_config`, `golf_rounds`, `golf_courses`, `golf_config`, `day_ratings`, `insight_daily`, `insight_reports`, `journal_questions`, `journal_answers`, `calendar_load`, `hub_items`, `system_health`, `chore_kids`, `chores`, `chore_assignments`, `chore_completions`, `chore_ledger`, `chore_config`, `ha_health_runs`, `review_runs`, `review_findings`, `rivian_trips`, `rivian_drain`, `rivian_sync`, `activities`, `activity_zone_time`, `training_config` |
 | `state/agent_results.db` | The state store (auto-created; gitignored — holds personal data) |
 | `scripts/state_store.py` | Zero-dep CLI the subagents call to write/read continuity results |
 | `scripts/recipes.py` | Shared recipe service (rules, add/edit/delete, cooking history, feedback) used by both the CLI and the dashboard |
@@ -937,15 +940,45 @@ from data, be transparent about assumptions/gaps, never hand-wave a number" disc
 
 ### `finance-reporter` — spending summaries & annual review (Phases 2 & 4)
 
-- Turns Monarch data into **weekly / monthly / annual** spending-summary reports — a brief
+- Turns Monarch data into **weekly / monthly** spending-summary reports — a brief
   Telegram message plus a self-contained HTML report (rendered by
-  `scripts/finance_report.py`, `--period weekly|monthly|annual`) saved to a `Reports/`
-  subfolder in Google Drive. Budget vs. actual, prior-period deltas, and spend-by-WHO.
-- The **annual review** adds month-by-month + 3-year trends and an agent-authored
-  narrative (executive summary, income/spending, net-worth, forward-looking), every claim
-  citing a computed number.
+  `scripts/finance_report.py`) saved to a `Reports/` subfolder in Google Drive. Budget vs.
+  actual, prior-period deltas, and spend-by-WHO.
 - Scheduled tasks: `weekly-spending-summary`, `monthly-spending-summary`,
   `annual-financial-review` (the monthly/annual ones self-gate to the last Saturday).
+
+#### Annual family financial review
+
+The packet for the year-end money meeting, run on the last Saturday of November (and on demand:
+"give me this year's financial review", "the 2025 review"). Two files land in Drive `Reports/`: an
+HTML report and a slide deck (`.pptx`, editable charts), with a short Telegram brief.
+
+- **Numbers come from code, not the agent.** `scripts/annual_review.py` computes everything from
+  the local Monarch snapshot (`money_*`), which the run first refreshes back to last January with
+  `money_sync.py --mode history`. One-time backfill (done 2026-12-12, to 2024-01-01):
+  `vendor/monarch-mcp-server/.venv/bin/python scripts/money_sync.py --mode history --since 2024-01-01`.
+- **Agenda:** year at a glance (income, spending, saved, net worth; rest of the year projected
+  from last year's same weeks, so December is in it) → income by source, with irregular (bonus)
+  months → where it went (collapsible category groups → categories vs the same dates last year;
+  fixed / flexible / non-monthly) → spending by person (WHO tag × top 5 categories + "Everything
+  else", and each person's own top categories; `who_top_categories` setting) → events, trips and holidays (every non-WHO tag, its cost this year and
+  in other years, share of spending) → one-time purchases and vehicles → net worth (by year, by
+  month, saved vs markets, and data checks such as a loan with no matching asset) → budget check
+  (complete months) → planning next year → decisions for the meeting.
+- **Include / exclude one-time purchases:** the HTML report has a checkbox per one-time purchase
+  (this year the Rivian and a state tax payment); unchecking one takes it out of every figure. The
+  service supplies each purchase's contribution to every number (`toggles` in the review JSON).
+- **Advisor definitions:** the savings rate counts investing and 529 transfers as saved; one-time
+  purchases (config `one_off_categories`, or one purchase of `one_off_threshold`+ that isn't a
+  fixed bill or a tagged event) are reported apart from run-rate spending.
+- **Planning next year:** a proposed monthly budget per Monarch line from everyday spending (tagged
+  events and one-offs left out; 12-month average, or the last 3 months for a fixed bill that stopped
+  or stepped to a new level), stored in `annual_budget_proposals`. **Monarch is changed only for
+  lines the user approves**, by the `finance` agent. Event and trip estimates are simple numbers
+  kept in the app (`annual_event_plan`): "plan $6,000 for Disney in 2027", or
+  `python scripts/annual_review_store.py plan add --year 2027 --name Disney --estimate 6000 --kind vacation`.
+- Settings: `python scripts/annual_review_store.py config get|set` (ignore tags, one-off threshold,
+  proposal flag %).
 
 ### `retirement` — retirement modeling (Phase 3)
 
@@ -1095,6 +1128,9 @@ own brainstorm/spec before being built.
       recommendations engine (`finance-advisor`). Official Monarch MCP is paused, so this
       uses a vendored community MCP server. See **Personal finance program** above and
       `docs/superpowers/specs/2026-07-22-personal-finance-agent-backlog.md`.
+      - [x] **Annual review rebuilt as a family-meeting packet** (2026-12): service-computed
+            numbers, event/trip tags, one-offs, net-worth checks, HTML + slide deck, next-year
+            budget proposals and event plan. First live run 2026-11-28.
       - [ ] **Remaining follow-up:** fold a `finance-advisor` recommendations section into the
             annual review report (`finance-reporter` annual mode) so the proactive layer also
             lands once a year, not just on-demand.
@@ -1102,8 +1138,8 @@ own brainstorm/spec before being built.
             (currently an 85/15 assumption) and replace the placeholder Social Security
             estimate with a real one — both are editable levers today, this is a
             "make the numbers trustworthy" pass. See the Phase 3 backlog note.
-- [x] **`scripts/finance_report.py` — annual report support** — `--period annual` now renders
-      `by_month`, `trends`, and agent-authored `narrative` sections (built with Phase 4).
+- [x] **`scripts/finance_report.py` — annual report support** — `--period annual` renders the
+      review JSON from `scripts/annual_review.py` plus the agent's narrative file (rebuilt 2026-12).
 - [x] **Shopping cart builder — Phase 1 (Hy-Vee)** — build (never place) a Hy-Vee Aisles
       Online cart from the Todoist shopping list, resolving each item to a specific product
       from purchase history + learned preferences, with a feedback loop that sharpens matching

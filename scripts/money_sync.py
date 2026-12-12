@@ -4,13 +4,16 @@
 Runs with the vendored Monarch server's interpreter, which has the monarch libraries and the
 saved login (same as scripts/monarch_probe.py):
 
-    vendor/monarch-mcp-server/.venv/bin/python scripts/money_sync.py [--mode auto|quick|window|full]
+    vendor/monarch-mcp-server/.venv/bin/python scripts/money_sync.py [--mode auto|quick|window|full|history]
 
 Modes:
   quick   current month's transactions, the needs-review list, budget and balances (Refresh button)
   window  quick + the last 120 days, net-worth history (year to date) and bills due in 14 days
   full    window + every transaction since the WHO start date (2025-06-01) and investment holdings
   auto    full when the last good full sync is over 20 hours old, otherwise window (the timer uses this)
+  history --since YYYY-MM-DD [--until YYYY-MM-DD]: transactions, net-worth history and every month's
+          budget for that range, nothing else (the annual review backfills earlier years with this).
+          Its delete-what-Monarch-no-longer-returns step is scoped to the range, like the other modes.
 
 Prints one JSON line: {"status": "ok"|"error"|"auth_failed", ...}. Exit 0 on ok, 1 otherwise.
 An expired login is reported by the credential check's own probe, so this never alerts.
@@ -267,6 +270,46 @@ async def fetch(mode: str, today: date, who_start: str) -> dict:
     return payload
 
 
+def month_starts(since: date, until: date) -> list[str]:
+    """First day of every month from since's month through until's month, as ISO strings."""
+    out, m = [], since.replace(day=1)
+    while m <= until:
+        out.append(m.isoformat())
+        m = (m + timedelta(days=32)).replace(day=1)
+    return out
+
+
+def year_chunks(since: date, until: date) -> list[tuple[date, date]]:
+    """[since, until] split at calendar-year boundaries (keeps each Monarch call a sane size)."""
+    out, start = [], since
+    while start <= until:
+        end = min(date(start.year, 12, 31), until)
+        out.append((start, end))
+        start = end + timedelta(days=1)
+    return out
+
+
+async def fetch_history(since: date, until: date) -> dict:
+    from monarch_mcp_server.client import get_monarch_client
+
+    client = await get_monarch_client()
+    txns, budgets, cats = [], [], {}
+    for start, end in year_chunks(since, until):
+        months = month_starts(start, end)
+        last_day = (date.fromisoformat(months[-1]) + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        data = await client.get_budgets(start_date=months[0], end_date=last_day.isoformat())
+        cats.update(category_index(data.get("categoryGroups")))
+        budgets.extend(normalize_budget(data, m) for m in months)
+        txns.extend(await _all_transactions(client, start.isoformat(), end.isoformat()))
+    nw = await client.get_aggregate_snapshots(start_date=since.isoformat())
+    return {
+        "transactions": {"start": since.isoformat(), "end": until.isoformat(),
+                         "items": normalize_transactions(txns, cats)},
+        "budgets": [b for b in budgets if b["lines"] or b["totals"]],
+        "networth": [n for n in normalize_networth(nw) if n["date"] <= until.isoformat()],
+    }
+
+
 def choose_mode(requested: str, db_path=None, now: datetime | None = None) -> str:
     if requested != "auto":
         return requested
@@ -275,12 +318,19 @@ def choose_mode(requested: str, db_path=None, now: datetime | None = None) -> st
     return "full" if last is None or now - last > FULL_EVERY else "window"
 
 
-def run(requested: str = "auto", db_path=None) -> dict:
+def run(requested: str = "auto", db_path=None, *, since: date | None = None, until: date | None = None) -> dict:
     mode = choose_mode(requested, db_path)
     cfg = money.get_config(db_path)
+    if mode == "history":
+        until = min(until or date.today(), date.today())
+        if since is None or since > until:
+            return {"status": "error", "mode": mode, "error": "history needs --since on or before --until/today"}
     run_id = money.start_sync(mode, db_path)
     try:
-        payload = asyncio.run(fetch(mode, date.today(), cfg["who_start_date"]))
+        if mode == "history":
+            payload = asyncio.run(fetch_history(since, until))
+        else:
+            payload = asyncio.run(fetch(mode, date.today(), cfg["who_start_date"]))
         counts = money.apply_snapshot(payload, db_path)
     except Exception as exc:  # noqa: BLE001
         text = f"{type(exc).__name__}: {exc}"
@@ -294,10 +344,12 @@ def run(requested: str = "auto", db_path=None) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mode", default="auto", choices=("auto", *money.SYNC_MODES))
+    ap.add_argument("--since", type=date.fromisoformat, default=None, help="history mode: first date (YYYY-MM-DD)")
+    ap.add_argument("--until", type=date.fromisoformat, default=None, help="history mode: last date (default today)")
     ap.add_argument("--db", default=None, help="SQLite file (default: state/agent_results.db)")
     args = ap.parse_args(argv)
     logging.disable(logging.CRITICAL)  # the monarch libraries log session details
-    result = run(args.mode, args.db)
+    result = run(args.mode, args.db, since=args.since, until=args.until)
     print(json.dumps(result))
     return 0 if result["status"] == "ok" else 1
 

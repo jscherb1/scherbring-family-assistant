@@ -9,9 +9,21 @@ payload into a consistent HTML report. Reused as-is by Phase 4 (annual
 review) at a 12-month rollup.
 
 Usage:
-    python scripts/finance_report.py --period weekly|monthly|annual --data-file <path.json> [--out <path.html>]
+    python scripts/finance_report.py --period weekly|monthly --data-file <path.json> [--out <path.html>]
+    python scripts/finance_report.py --period annual --data-file <review.json> --narrative-file <narrative.json> [--out ...]
 
-Payload shape (fields not applicable to a period may be omitted):
+Annual: --data-file is the review JSON from `annual_review_store.py build --out` (every number comes
+from scripts/annual_review.py); --narrative-file is the agent's own writing, rendered verbatim:
+{
+  "executive_summary": "2-4 sentences: the year in a nutshell.",
+  "income_note": "...", "spending_note": "...", "events_note": "...", "net_worth_note": "...",
+  "budget_note": "...", "looking_ahead": "...",          (each optional; newlines split paragraphs)
+  "decisions": ["Decisions to make at the family meeting, one per line."],
+  "data_gaps": ["What would sharpen this."],
+  "telegram_highlights": ["2-4 short lines for the Telegram brief."]
+}
+
+Weekly/monthly payload shape (fields not applicable to a period may be omitted):
 {
   "period_label": "Week of Jul 13-19, 2026",
   "date_range": {"start": "2026-07-13", "end": "2026-07-19"},
@@ -93,25 +105,25 @@ def _delta_class(current, prior, invert: bool = False) -> str:
     return "up" if increased else "down"
 
 
-def _delta_text(current, prior) -> str:
+def _delta_text(current, prior, fmt=None, suffix: str = "vs prior period") -> str:
     if current is None or prior is None or current == prior:
         return ""
     diff = current - prior
     sign = "+" if diff >= 0 else "-"
-    return f"{sign}{_fmt_money(abs(diff))} vs prior period"
+    return f"{sign}{(fmt or _fmt_money)(abs(diff))} {suffix}"
 
 
-def _bar_row(label: str, amount, max_amount, prior_amount=None) -> str:
+def _bar_row(label: str, amount, max_amount, prior_amount=None, fmt=None, suffix: str = "vs prior period") -> str:
     pct = 0.0
     if max_amount and max_amount > 0 and amount is not None:
         pct = max(0.0, min(100.0, (amount / max_amount) * 100))
     delta_cls = _delta_class(amount, prior_amount)
-    delta_txt = _delta_text(amount, prior_amount) if prior_amount is not None else ""
+    delta_txt = _delta_text(amount, prior_amount, fmt, suffix) if prior_amount is not None else ""
     return f"""
     <div class="bar-row">
       <div class="bar-label">{escape(label)}</div>
       <div class="bar-track"><div class="bar-fill" style="width:{pct:.1f}%"></div></div>
-      <div class="bar-amount">{_fmt_money(amount)}
+      <div class="bar-amount">{(fmt or _fmt_money)(amount)}
         {f'<span class="delta {delta_cls}">{escape(delta_txt)}</span>' if delta_txt else ''}
       </div>
     </div>"""
@@ -294,7 +306,24 @@ footer { margin-top:24px; font-size:11px; color:#9a9a9e; }
 """
 
 
+# ---------------------------------------------------------------------------
+# annual review: rendered by scripts/annual_report.py (the meeting packet, with the one-off toggles)
+# ---------------------------------------------------------------------------
+
+
+def render_annual_html(review: dict, narrative: dict) -> str:
+    import annual_report
+    return annual_report.render(review, narrative)
+
+
+def build_annual_telegram(review: dict, narrative: dict) -> str:
+    import annual_report
+    return annual_report.telegram(review, narrative)
+
+
 def render_html(payload: dict, period: str) -> str:
+    if period == "annual":
+        return render_annual_html(payload, payload.get("narrative") or {})
     period_label = payload.get("period_label", period.capitalize())
     totals = payload.get("totals", {}) or {}
     income = totals.get("income")
@@ -368,9 +397,9 @@ def build_telegram_summary(payload: dict, period: str) -> str:
     savings_rate = totals.get("savings_rate")
     narrative = payload.get("narrative", {}) or {}
 
-    lines = [f"📊 {period_label}"]
     if period == "annual":
-        lines.extend(narrative.get("telegram_highlights", []))
+        return build_annual_telegram(payload, narrative)
+    lines = [f"📊 {period_label}"]
     if expenses is not None:
         delta = ""
         if prior_expenses is not None:
@@ -419,6 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Render a finance spending-summary HTML report.")
     parser.add_argument("--period", required=True, choices=["weekly", "monthly", "annual"])
     parser.add_argument("--data-file", required=True, help="Path to a JSON payload file.")
+    parser.add_argument("--narrative-file", default=None, help="annual only: the agent's narrative JSON")
     parser.add_argument("--out", default=None, help="Output .html path (default: state/finance_reports/<period>-<end date>.html)")
     args = parser.parse_args(argv)
 
@@ -430,6 +460,15 @@ def main(argv: list[str] | None = None) -> int:
     except json.JSONDecodeError as exc:
         return _err(f"invalid JSON in data file: {exc}")
 
+    if args.period == "annual":
+        if "headline" not in payload:
+            return _err("annual reports take the review JSON from `annual_review_store.py build --out`")
+        if args.narrative_file:
+            try:
+                payload["narrative"] = json.loads(Path(args.narrative_file).read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                return _err(f"can't read narrative file: {exc}")
+        payload.setdefault("date_range", {"end": payload.get("as_of")})
     html = render_html(payload, args.period)
     telegram_summary = build_telegram_summary(payload, args.period)
 
