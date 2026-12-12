@@ -522,3 +522,6 @@ def test_html_without_one_offs_has_no_toggle_bar(db):
     r = ar.build(2025, db_path=db, today=TODAY)
     html = finance_report.render_html({**r, "narrative": {}}, "annual")
     assert 'id="toggles"' not in html
+def test_update_event_month_zero_clears_it(db):
+    e = ar.add_event(2027, "Trip", 1000, month=6, db_path=db)
+    assert ar.update_event(e["id"], month=0, db_path=db)["month"] is None

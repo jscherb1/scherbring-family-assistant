@@ -977,6 +977,11 @@ HTML report and a slide deck (`.pptx`, editable charts), with a short Telegram b
   lines the user approves**, by the `finance` agent. Event and trip estimates are simple numbers
   kept in the app (`annual_event_plan`): "plan $6,000 for Disney in 2027", or
   `python scripts/annual_review_store.py plan add --year 2027 --name Disney --estimate 6000 --kind vacation`.
+- **Dashboard:** Money › Reports & planning shows the year's review (pick a year), the next-year event
+  estimate editor, and the budget proposals with their status (same service as the agent).
+- **Applying budget changes:** tell the assistant which lines to apply ("apply the 2027 budget changes for
+  Groceries and Tuition"); the `finance` agent sets them in Monarch from January with `set_budget_amount`
+  and marks them applied. It never applies a line you didn't name.
 - Settings: `python scripts/annual_review_store.py config get|set` (ignore tags, one-off threshold,
   proposal flag %).
 
