@@ -961,7 +961,8 @@ HTML report and a slide deck (`.pptx`, editable charts), with a short Telegram b
   from last year's same weeks, so December is in it) → income by source, with irregular (bonus)
   months → where it went (collapsible category groups → categories vs the same dates last year;
   fixed / flexible / non-monthly) → spending by person (WHO tag × top 5 categories + "Everything
-  else", and each person's own top categories; `who_top_categories` setting) → events, trips and holidays (every non-WHO tag, its cost this year and
+  else", each person's everyday vs events vs one-time split and which events their money went to;
+  `who_top_categories` setting) → events (each one collapsible into its categories and people), trips and holidays (every non-WHO tag, its cost this year and
   in other years, share of spending) → one-time purchases and vehicles → net worth (by year, by
   month, saved vs markets, and data checks such as a loan with no matching asset) → budget check
   (complete months) → planning next year → decisions for the meeting.

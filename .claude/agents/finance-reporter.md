@@ -231,10 +231,13 @@ it). A request naming a completed past year ("the 2025 review") uses `--year 202
    - **By person:** `who.matrix` (each WHO tag × the top categories + "Everything else") and `who.people`
      (each person's own top categories). Name who drove the biggest changes, but say when last year's lower
      WHO coverage (`who.prior_coverage_pct`) makes a change a tagging artifact, and that one-off purchases sit
-     in a person's total (usually Family).
+     in a person's total (usually Family). `who.matrix[].everyday / events / one_offs` split each person's
+     spending, and `who.people[].events` says which events it went to (e.g. how much of Justin's spending was
+     golf trips).
    - **Events:** the meeting reviews where event money went: the biggest tags by `total_cost`,
      holidays (Christmas, Thanksgiving) vs trips, and the share of spending. Mention when a tag's cost
-     sits partly in another year. Tags are **not** matched across years; don't claim "Christmas cost
+     sits partly in another year. Each `events.items[]` has `by_category` and `by_person` (WHO tags): use them
+     to say what an event's money went on and whose it was (e.g. Branson: golf, and mostly Family/Justin). Tags are **not** matched across years; don't claim "Christmas cost
      more than last year" unless both years' tags are in the data you read.
    - **Net worth:** check `data_quality.loans_without_asset` and `accounts_needing_relink` **first** —
      a loan with no matching asset (e.g. a new car loan without the car added to Monarch) makes net

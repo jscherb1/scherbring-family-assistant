@@ -76,6 +76,12 @@ def V(value, path: str | None = None, fmt: str = "m0") -> str:
     return f'<span class="v{cls}" data-b="{value}" data-p="{escape(path)}" data-f="{fmt}">{text}</span>'
 
 
+def _pct_of(part, whole):
+    if part is None or not whole:
+        return None
+    return round(100 * part / whole, 1)
+
+
 def P(*parts) -> str:
     return "/".join(str(p) for p in parts)
 
@@ -246,6 +252,23 @@ def _people(r: dict, n: dict) -> str:
              f'transfers left out; a transaction with two WHO tags counts for both. {pc(w["coverage_pct"])} of this '
              f'year\'s spending transactions carry a WHO tag (last year {pc(w["prior_coverage_pct"])}), so changes '
              f'against last year partly reflect tagging, not spending.</p>')
+    srows = []
+    for m in w["matrix"]:
+        mp = P("who/matrix", m["tag"])
+        srows.append(_tr([escape(m["tag"].replace("WHO - ", "")), V(m.get("everyday"), P(mp, "everyday")),
+                          V(m.get("events"), P(mp, "events")), V(m.get("one_offs"), P(mp, "one_offs")),
+                          f'<b>{V(m["total"], P(mp, "total"))}</b>',
+                          V(_pct_of(m.get("events"), m["total"]), None, "pct")],
+                         "muted-row" if m["tag"] == "No WHO tag" else ""))
+    st = w.get("split_totals") or {}
+    srows.append(_tr(["<b>All</b>", V(st.get("everyday"), "who/split_totals/everyday"),
+                      V(st.get("events"), "who/split_totals/events"), V(st.get("one_offs"), "who/split_totals/one_offs"),
+                      f'<b>{V(w["total"], "who/total")}</b>', V(_pct_of(st.get("events"), w["total"]), None, "pct")],
+                     "group"))
+    body += ("<h3>Everyday vs events, by person</h3>"
+             + _tbl(["Person", "Everyday", "Events & trips", "One-time", "Total", "Events share"], srows)
+             + '<p class="note">Everyday = everything not under an event/trip tag and not a one-time purchase. Open a '
+               'person below to see which events their spending went to.</p>')
     pcols = [46, 18, 20, 16]
     folds = []
     by_tag = {m["tag"]: m for m in w["matrix"]}
@@ -255,11 +278,16 @@ def _people(r: dict, n: dict) -> str:
         prow = [_tr([escape(c["name"]), V(c["amount"], P(pp, "categories", c["name"], "amount")), m0(c["prior_amount"]),
                      V(c["amount"] - c["prior_amount"], P(pp, "categories", c["name"], "amount"), "chg")], "sub")
                 for c in person["categories"]]
+        if person.get("events"):
+            prow.append(_tr(['<span class="subhead">Events &amp; trips</span>', V(mrow.get("events"),
+                             P("who/matrix", person["tag"], "events")), "", ""], "sub"))
+            prow += [_tr([f'<span class="indent">{escape(e["tag"])}</span>', m0(e["amount"]), "", ""], "sub")
+                     for e in person["events"]]
         folds.append(_fold([escape(person["tag"].replace("WHO - ", "")), V(person["total"], P(pp, "total")),
                             m0(mrow.get("prior_total")),
                             V(mrow.get("change"), P("who/matrix", person["tag"], "change"), "chg")],
                            _tbl([], prow, pcols), pcols))
-    body += ("<h3>Each person's top categories</h3>"
+    body += ("<h3>Each person's top categories and events</h3>"
              + _tbl(["Person / category", "This year", "Last year", "Change"], [], pcols, cls="head") + "".join(folds))
     return _sec("people", "4. Spending by person", body, n.get("people_note"), tools=True)
 
@@ -271,19 +299,28 @@ def _events(r: dict, n: dict) -> str:
                     n.get("events_note"))
     shown = [e for e in ev["items"] if abs(e["amount"] or 0) >= 50]
     small = [e for e in ev["items"] if abs(e["amount"] or 0) < 50]
-    head = ["Tag", "This year", "Paid in other years", "Total cost", "Share", "Txns", "Mostly"]
+    head = ["Event / trip tag", "This year", "Paid in other years", "Total cost", "Share", "Txns", "Mostly"]
+    ecols = [27, 11, 13, 11, 8, 6, 24]
 
-    def row(e):
-        return _tr([escape(e["tag"]), m0(e["amount"]),
-                    m0(e["outside_window_amount"]) if e["outside_window_amount"] else '<span class="muted">-</span>',
-                    m0(e["total_cost"]), V(e["share_pct"], P("events/items", e["tag"], "share_pct"), "pct"),
-                    str(e["count"]), f'<span class="small">{escape(", ".join(c["name"] for c in e["top_categories"]))}</span>'],
-                   text=(0, 6))
+    def mini(title, items, total):
+        rows = [_tr([escape(i["name"].replace("WHO - ", "")), m0(i["amount"]), pc(_pct_of(i["amount"], total))])
+                for i in items]
+        return f'<div class="mini"><h4>{title}</h4>' + _tbl([], rows) + "</div>"
 
-    body = _tbl(head, [row(e) for e in shown[:10]], text=(0, 6))
+    def fold(e):
+        summary = [escape(e["tag"]), m0(e["amount"]),
+                   m0(e["outside_window_amount"]) if e["outside_window_amount"] else '<span class="muted">-</span>',
+                   m0(e["total_cost"]), V(e["share_pct"], P("events/items", e["tag"], "share_pct"), "pct"),
+                   str(e["count"]), f'<span class="small">{escape(", ".join(c["name"] for c in e["top_categories"]))}</span>']
+        detail = ('<div class="minis">' + mini("By category", e.get("by_category") or [], e["amount"])
+                  + mini("By person", e.get("by_person") or [], e["amount"]) + "</div>")
+        return _fold(summary, detail, ecols, text=(0, 6))
+
+    body = _tbl(head, [], ecols, text=(0, 6), cls="head") + "".join(fold(e) for e in shown[:10])
     if len(shown) > 10:
         body += (f'<details class="more"><summary>Show {len(shown) - 10} more</summary>'
-                 + _tbl([], [row(e) for e in shown[10:]], text=(0, 6)) + "</details>")
+                 + "".join(fold(e) for e in shown[10:]) + "</details>")
+    body += '<p class="note">Click an event to see it by category and by person (WHO tag).</p>'
     body += (f'<p class="note">{m0(ev["total"])} across {len(ev["items"])} tags, '
              f'{V(ev["share_pct"], "events/share_pct", "pct")} of the year\'s spending. "Paid in other years" is '
              f'spending under the same tag dated outside this year (a deposit paid last year, a December trip settled '
@@ -291,7 +328,7 @@ def _events(r: dict, n: dict) -> str:
              + (f' Untagged travel this year: {m0(ev["untagged_travel"])}.' if ev.get("untagged_travel") else "")
              + (" Under $50 this year, not shown: " + escape(", ".join(f'{e["tag"]} ({m0(e["amount"])})' for e in small))
                 + "." if small else "") + "</p>")
-    return _sec("events", "5. Events, trips and holidays", body, n.get("events_note"))
+    return _sec("events", "5. Events, trips and holidays", body, n.get("events_note"), tools=True)
 
 
 def _oneoffs(r: dict) -> str:
@@ -482,7 +519,7 @@ table.matrix td, table.matrix th { white-space:nowrap; }
 details.fold { border-bottom:1px solid #eceef1; }
 details.fold > summary { list-style:none; cursor:pointer; position:relative; }
 details.fold > summary::-webkit-details-marker { display:none; }
-details.fold > summary td { border-bottom:none; }
+details.fold > summary td { border-bottom:none; white-space:nowrap; }
 details.fold > summary td:first-child { padding-left:26px; }
 details.fold > summary::before { content:"\\25B8"; position:absolute; left:8px; top:7px; font-size:12px; color:#8e8e93; transition:transform .15s; }
 details.fold[open] > summary::before { transform:rotate(90deg); }
@@ -498,6 +535,12 @@ details.more > summary { cursor:pointer; font-size:13px; color:#5a67f2; padding:
 .delta { display:block; font-size:11px; font-weight:400; color:#6b6b70; }
 .up { color:#c0392b; } .down { color:#1e8e5a; } .muted { color:#8e8e93; }
 .small { font-size:12px; }
+.subhead { font-weight:600; color:#3a3a3c; }
+.indent { padding-left:14px; color:#3a3a3c; }
+.minis { display:flex; gap:20px; flex-wrap:wrap; padding:6px 8px 12px 26px; background:#fbfbfd; }
+.mini { flex:1 1 260px; }
+.mini h4 { font-size:12px; margin:6px 0 2px; color:#6b6b70; text-transform:uppercase; letter-spacing:0.03em; }
+.mini td { padding:3px 6px; font-size:12px; }
 .note { font-size:12px; color:#6b6b70; margin:6px 0 0; }
 .callout { background:#fff8e6; border:1px solid #f0dca0; border-radius:8px; padding:16px 20px; margin-top:14px; }
 .callout h2 { border-bottom:none; margin-bottom:8px; color:#8a6d1d; }

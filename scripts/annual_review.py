@@ -348,21 +348,32 @@ def _income(cur: list[dict], prior: list[dict], months: list[dict], rules: _Rule
             "irregular_share_pct": _pct(sum(i["above_typical"] for i in irregular), total)}
 
 
+def _people(t: dict) -> list[str]:
+    """The WHO tags on a transaction, or the "No WHO tag" bucket."""
+    return [x for x in t["tags"] if _is_who(x)] or [NO_WHO]
+
+
 def _tag_rows(txns: list[dict], pick, total_spend: float, outside: dict[str, float]) -> list[dict]:
     agg = {}
     for t in _expenses(txns):
         for tag in pick(t):
             a = agg.setdefault(tag, {"tag": tag, "amount": 0.0, "count": 0, "first_date": t["date"],
-                                     "last_date": t["date"], "cats": defaultdict(float)})
+                                     "last_date": t["date"], "cats": defaultdict(float),
+                                     "who": defaultdict(float)})
             a["amount"] += _spend(t)
             a["count"] += 1
             a["last_date"] = t["date"]
             a["cats"][t["category"] or "Uncategorized"] += _spend(t)
+            for who in _people(t):
+                a["who"][who] += _spend(t)
     out = []
     for a in agg.values():
         cats = sorted(a.pop("cats").items(), key=lambda kv: -kv[1])
+        who = sorted(a.pop("who").items(), key=lambda kv: (kv[0] == NO_WHO, -kv[1]))
         out.append({**a, "amount": _r(a["amount"]), "share_pct": _pct(a["amount"], total_spend),
                     "top_categories": [{"name": k, "amount": _r(v)} for k, v in cats[:3]],
+                    "by_category": [{"name": k, "amount": _r(v)} for k, v in cats if abs(v) >= 0.005],
+                    "by_person": [{"name": k, "amount": _r(v)} for k, v in who if abs(v) >= 0.005],
                     "outside_window_amount": _r(outside.get(a["tag"], 0.0)),
                     "total_cost": _r(a["amount"] + outside.get(a["tag"], 0.0))})
     return sorted(out, key=lambda r: -r["amount"])
@@ -507,10 +518,7 @@ def _who(cur: list[dict], prior: list[dict], top_n: int) -> dict:
     one-offs, so the columns stay the same whether a large purchase is included or not; the rest goes to
     "Everything else". Spending with no WHO tag is its own row, so the rows add up to the year's spending
     (savings transfers left out)."""
-    def people(t):
-        tags = [x for x in t["tags"] if _is_who(x)]
-        return tags or [NO_WHO]
-
+    people = _people
     def spend_rows(txns):
         return [t for t in _expenses(txns) if not t.get("set_aside")]
 
@@ -522,14 +530,21 @@ def _who(cur: list[dict], prior: list[dict], top_n: int) -> dict:
     top = [c for c, _ in sorted(by_cat.items(), key=lambda kv: -kv[1])[:top_n]]
 
     tot, ptot = defaultdict(float), defaultdict(float)
+    split = defaultdict(lambda: {"everyday": 0.0, "events": 0.0, "one_offs": 0.0})
+    person_events = defaultdict(lambda: defaultdict(float))
     cells = defaultdict(lambda: defaultdict(float))
     cats, pcats = defaultdict(lambda: defaultdict(float)), defaultdict(lambda: defaultdict(float))
     for t in cur_rows:
         c = t["category"] or "Uncategorized"
+        kind = "one_offs" if t.get("one_off") else ("events" if t.get("events") else "everyday")
         for who in people(t):
             tot[who] += _spend(t)
             cells[who][c if c in top else OTHER] += _spend(t)
             cats[who][c] += _spend(t)
+            split[who][kind] += _spend(t)
+            if kind == "events":
+                for ev in t["events"]:
+                    person_events[who][ev] += _spend(t)
     for t in prior_rows:
         for who in people(t):
             ptot[who] += _spend(t)
@@ -553,6 +568,8 @@ def _who(cur: list[dict], prior: list[dict], top_n: int) -> dict:
     names = sorted(set(tot) | set(ptot), key=lambda w: (w == NO_WHO, -tot.get(w, 0.0)))
     total = sum(tot.values())
     matrix = [{"tag": w, "cells": {c: _r(cells[w].get(c, 0.0)) for c in top + [OTHER]}, "total": _r(tot.get(w, 0.0)),
+               "everyday": _r(split[w]["everyday"]), "events": _r(split[w]["events"]),
+               "one_offs": _r(split[w]["one_offs"]),
                "prior_total": _r(ptot.get(w, 0.0)), "change": _r(tot.get(w, 0.0) - ptot.get(w, 0.0)),
                "share_pct": _pct(tot.get(w, 0.0), total)} for w in names]
     column_totals = {c: _r(sum(cells[w].get(c, 0.0) for w in names)) for c in top + [OTHER]}
@@ -562,8 +579,11 @@ def _who(cur: list[dict], prior: list[dict], top_n: int) -> dict:
         return _pct(sum(1 for t in exp if t["has_who_tag"]), len(exp))
 
     return {"top_categories": top, "matrix": matrix, "column_totals": column_totals, "total": _r(total),
-            "people": [{"tag": w, "total": _r(tot.get(w, 0.0)), "categories": own_top(w)} for w in names
-                       if tot.get(w, 0.0)],
+            "people": [{"tag": w, "total": _r(tot.get(w, 0.0)), "categories": own_top(w),
+                        "events": [{"tag": e, "amount": _r(a)} for e, a in
+                                   sorted(person_events[w].items(), key=lambda kv: -kv[1]) if abs(a) >= 0.005]}
+                       for w in names if tot.get(w, 0.0)],
+            "split_totals": {k: _r(sum(split[w][k] for w in names)) for k in ("everyday", "events", "one_offs")},
             "by_tag": [{"name": m["tag"], "amount": m["total"], "prior_amount": m["prior_total"],
                         "change": m["change"], "share_pct": m["share_pct"]} for m in matrix],
             "coverage_pct": coverage(cur), "prior_coverage_pct": coverage(prior)}
