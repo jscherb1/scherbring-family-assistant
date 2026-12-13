@@ -236,7 +236,8 @@ def build_deck(r: dict, n: dict) -> Deck:
 
     # 2. agenda
     s = d.slide("Agenda")
-    agenda = ["The year at a glance", "Income", "Where the money went", "Spending by person", "Events, trips and holidays",
+    agenda = ["The year at a glance", "Income", "Where the money went", "Spending by person", "Everyday vs events, by person",
+              "Events, trips and holidays", "The biggest events, broken down",
               "One-time purchases and vehicles", "Net worth", "Budget check",
               f"Planning {py}: monthly budget", f"Planning {py}: events and trips", "Decisions for today"]
     d.bullets(s, [f"{i + 1}.  {a}" for i, a in enumerate(agenda)], MARGIN, Inches(1.6), Inches(8), Inches(5), 18)
@@ -355,6 +356,26 @@ def build_deck(r: dict, n: dict) -> Deck:
                   + (f" Totals include one-time purchases ({m0(r['headline']['one_offs'])} this year)."
                      if r["headline"]["one_offs"] else ""), Inches(6.55), 12)
 
+    # 8c. everyday vs events by person
+    if w.get("matrix") and "everyday" in w["matrix"][0]:
+        s = d.slide("Everyday vs events, by person", "Where each person's spending went")
+        people = [m for m in w["matrix"] if m["tag"] != "No WHO tag" and (m["total"] or 0) > 0][:9]
+        ch = d.chart(s, XL_CHART_TYPE.BAR_STACKED, [m["tag"].replace("WHO - ", "") for m in people][::-1],
+                     [("Everyday", [max(m["everyday"] or 0, 0) for m in people][::-1]),
+                      ("Events & trips", [max(m["events"] or 0, 0) for m in people][::-1]),
+                      ("One-time", [max(m["one_offs"] or 0, 0) for m in people][::-1])],
+                     MARGIN, Inches(1.4), Inches(7.4), Inches(5.0))
+        for ser, col in zip(ch.series, [ACCENT, RGBColor(0xF2, 0xA1, 0x3B), RGBColor(0xC7, 0xC7, 0xCC)]):
+            ser.format.fill.solid()
+            ser.format.fill.fore_color.rgb = col
+        rows = []
+        for m in people:
+            top_ev = next((p["events"][0] for p in w["people"] if p["tag"] == m["tag"] and p.get("events")), None)
+            rows.append([m["tag"].replace("WHO - ", ""), m0(m["events"]),
+                         f"{top_ev['tag'][:26]} {m0(top_ev['amount'])}" if top_ev else "-"])
+        d.table(s, ["Person", "Events", "Biggest event"], rows, Inches(8.2), Inches(1.5), Inches(4.5),
+                col_w=[0.24, 0.2, 0.56], num_cols=[1], size=10)
+
     # 9. events
     s = d.slide("Events, trips and holidays", f"{m0(r['events']['total'])} · {pc(r['events']['share_pct'])} of spending")
     ev = [e for e in r["events"]["items"] if (e["total_cost"] or 0) >= 50][:12]
@@ -370,6 +391,24 @@ def build_deck(r: dict, n: dict) -> Deck:
         side.append(f"Untagged travel: {m0(r['events']['untagged_travel'])}")
     d.bullets(s, side, Inches(9.1), Inches(1.6), Inches(3.7), Inches(3), 14)
     d.note(s, _first_paragraph(n.get("events_note")))
+
+    # 9b. the biggest events, broken down
+    top3 = [e for e in r["events"]["items"] if e.get("by_category")][:3]
+    if top3:
+        s = d.slide("The biggest events, broken down", "By category and by person")
+        colw = Emu(int((W - 2 * MARGIN - Inches(0.5)) / 3))
+        for i, e in enumerate(top3):
+            x = MARGIN + i * (colw + Inches(0.25))
+            d.text(s, e["tag"], x, Inches(1.4), colw, Inches(0.6), 15, INK, True)
+            d.text(s, f"{m0(e['total_cost'])} total · {pc(e['share_pct'])} of spending", x, Inches(1.95), colw,
+                   Inches(0.35), 11, MUTED)
+            cats = e["by_category"][:5]
+            rest = (e["amount"] or 0) - sum(c["amount"] or 0 for c in cats)
+            crow = [[c["name"], m0(c["amount"])] for c in cats] + ([["Everything else", m0(rest)]] if abs(rest) >= 1 else [])
+            d.table(s, ["Category", "Amount"], crow, x, Inches(2.4), colw, col_w=[0.68, 0.32], size=10)
+            prow = [[p["name"].replace("WHO - ", ""), m0(p["amount"])] for p in (e.get("by_person") or [])[:4]]
+            d.table(s, ["Person", "Amount"], prow, x, Inches(2.4) + Inches(0.36) * (len(crow) + 1) + Inches(0.25),
+                    colw, col_w=[0.68, 0.32], size=10)
 
     # 10. one-offs & vehicles
     s = d.slide("One-time purchases and vehicles", "Left out of next year's everyday budget")

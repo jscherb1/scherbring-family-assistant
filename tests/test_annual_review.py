@@ -408,7 +408,7 @@ def test_deck_builds_with_charts(review, tmp_path):
     out = tmp_path / "deck.pptx"
     assert annual_deck.main(["--data-file", str(_dump(review, tmp_path)), "--out", str(out)]) == 0
     prs = Presentation(out)
-    assert len(prs.slides) == 16
+    assert len(prs.slides) == 18
     charts = [sh for s in prs.slides for sh in s.shapes if sh.has_chart]
     assert len(charts) >= 6
     text = " ".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
@@ -525,3 +525,31 @@ def test_html_without_one_offs_has_no_toggle_bar(db):
 def test_update_event_month_zero_clears_it(db):
     e = ar.add_event(2027, "Trip", 1000, month=6, db_path=db)
     assert ar.update_event(e["id"], month=0, db_path=db)["month"] is None
+
+
+# ---- person x event, event x category / person ----
+
+def test_each_person_splits_into_everyday_events_and_one_offs(review):
+    rows = {m["tag"]: m for m in review["who"]["matrix"]}
+    fam = rows["WHO - Family"]
+    assert (fam["everyday"], fam["events"], fam["one_offs"]) == (0, 3000, 35000)
+    assert rows["WHO - Kids"]["events"] == 250
+    for m in rows.values():
+        assert round(m["everyday"] + m["events"] + m["one_offs"], 2) == m["total"]
+    st = review["who"]["split_totals"]
+    assert round(st["everyday"] + st["events"] + st["one_offs"], 2) == review["who"]["total"]
+    fam_p = next(p for p in review["who"]["people"] if p["tag"] == "WHO - Family")
+    assert fam_p["events"] == [{"tag": "Disney 2026", "amount": 3000}]
+
+
+def test_each_event_breaks_down_by_category_and_person(review):
+    disney = next(e for e in review["events"]["items"] if e["tag"] == "Disney 2026")
+    assert disney["by_category"] == [{"name": "Travel & Vacation", "amount": 3000}, {"name": "Shopping", "amount": 400}]
+    assert disney["by_person"] == [{"name": "WHO - Family", "amount": 3000}, {"name": "No WHO tag", "amount": 400}]
+    assert sum(c["amount"] for c in disney["by_category"]) == disney["amount"]
+
+
+def test_html_shows_person_event_split_and_event_breakdowns(review):
+    html = finance_report.render_html({**review, "narrative": {}}, "annual")
+    assert "Everyday vs events, by person" in html and "By category" in html and "By person" in html
+    assert 'data-p="who/matrix/WHO - Family/one_offs"' in html
