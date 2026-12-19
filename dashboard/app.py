@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from .routers import (activity, agent, archive, ask, chores, dayrating, myhub, family, reauth, finance, ha, habits, golf, health, home, home_summary, kids, meals,
+from .routers import (activity, agent, archive, ask, chores, dayrating, myhub, family, reauth, finance, ha, habits, golf, health, home, home_summary, kids, landing, meals,
                       journal, review, rivian, search, shopping_fitness, training, wellness)
 from .web import APP_NAME, ARCHIVE, HERE
 
@@ -94,6 +94,7 @@ app.include_router(meals.router)
 app.include_router(shopping_fitness.router)
 
 
+app.include_router(landing.router)
 app.include_router(home_summary.router)
 app.include_router(ask.router)
 

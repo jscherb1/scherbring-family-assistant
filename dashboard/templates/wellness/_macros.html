@@ -15,13 +15,14 @@
 
 {# A chart card: title, the range's average with change vs the previous window, a legend, the chart and
    the readout bar the tap-to-pin script fills on touch screens. #}
-{% macro figure(title, chart, series=none, fmt=none, legend_items=none, note='', wide=false, id='') %}
+{% macro figure(title, chart, series=none, fmt=none, legend_items=none, note='', wide=false, id='', pin='') %}
 <figure class="card wfig{{ ' card-wide' if wide }}"{% if id %} id="{{ id }}"{% endif %}>
   <figcaption>
     <h2>{{ title }}</h2>
     {% if series and series.summary.avg is not none %}
       <span class="wavg">{{ fmt(series.key, series.summary.avg) }} <small>avg</small> {{ delta(series.summary, series.key, series.better, fmt) }}</span>
     {% endif %}
+    {% if pin %}{{ pin }}{% endif %}
   </figcaption>
   {% if legend_items %}{{ legend(legend_items) }}{% endif %}
   <div class="wplot">{{ chart }}</div>

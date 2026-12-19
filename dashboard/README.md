@@ -66,6 +66,24 @@ minute. `POST /api/ask` (form field or JSON `text`, returns `{"ok","message"}`) 
 the iOS Shortcut: tagged `via="ios"`, no same-origin check (non-browser client). It assumes a single user (Justin); add real auth and a user mapping before opening it to
 other family members.
 
+## Customizing the landing page
+
+`/` renders the active layout from the shared service `scripts/landing.py` (the `landing` agent's CLI runs the same
+code). Pieces:
+
+- **Catalog** `scripts/landing_catalog.py`: widget types, sizes (`s` one column, `m` two, `l` full width) and option
+  schemas. Option names and values match the source page's query params.
+- **Renderers** `dashboard/widgets/registry.py`: widget type to HTML, through the same data readers and the shared chart
+  builders in `dashboard/visuals/` (training, wellness, Rivian) that the section pages use. A widget that raises becomes
+  an error card; the rest of the page still renders. Templates are in `templates/widgets/`.
+- **Routes** `routers/landing.py` (all writes same-origin guarded, htmx partials with a 303 fallback):
+  `GET /landing/widgets/{id}/edit` (the ⚙ form, generated from the catalog), `POST /landing/widgets/{id}`
+  (`action=update|up|down|top|bottom|remove`), `POST /landing/widgets` (add; opens its gear), `POST /landing/pin`
+  (the 📌 buttons on Training, Wellness trends and Rivian charts; `pin=<id>` updates that widget instead),
+  `POST /landing/layouts` (create/copy and switch), `POST /landing/layouts/switch`, `POST /landing/layouts/{id}`
+  (`action=activate|rename|delete`). JSON twins: `/api/landing`, `/api/landing/catalog`, `/api/landing/layouts`.
+- Query params on `/`: `?edit=1` customize mode, `?gear=<id>` opens one widget's editor without JavaScript.
+
 ## Sections
 
 | Section | Page | URL | What it shows |
@@ -93,7 +111,7 @@ other family members.
 | Fitness | Overview | `/fitness` | This week's plan, COROS push status, library. Planned workouts only (no completion tracking) |
 | Meal Planner | Recipes | `/meals`, `/meals/<id>` | Browse, search, filter and sort the recipe database; view a recipe; add, edit and delete recipes (same service as the meal-planner agent, `scripts/recipes.py`) |
 | | Menu & Insights | `/meals/plan` | Upcoming menu (from the meal-planner's logged plans), recently cooked, stale recipes, collection counts |
-| Today | Today | `/`, `/api/today` | The home page (Summary + My Hub merged): ask box, ranked needs-attention list, today's calendar/tasks/dinner, a quick 1-10 rating (full check-in on `/checkin`), weather, kids' chores, body (recovery, sleep, habits), the week ahead, and one row of glance tiles per tab. `data/today.py` composes `scripts/myhub.py` (cards, attention, dismissals) with `data/summary.py` (tiles plus the agent and login-expiry items the hub doesn't raise). `/me` redirects here; `/api/me` and `/api/summary` stay |
+| Today | Today | `/`, `/api/today`, `/api/landing*` | The customizable landing page: the active layout's widgets (see "Customizing the landing page"). The default layout is the Summary + My Hub merge: ask box, ranked needs-attention list, today's calendar/tasks/dinner, a quick 1-10 rating (full check-in on `/checkin`), weather, kids' chores, body (recovery, sleep, habits), the week ahead, and one row of glance tiles per tab. `data/today.py` composes `scripts/myhub.py` (cards, attention, dismissals) with `data/summary.py` (tiles plus the agent and login-expiry items the hub doesn't raise); the layout comes from `scripts/landing.py` (via `data/landing.py`). `/me` redirects here; `/api/me` and `/api/summary` stay |
 | Wellness | Today | `/wellness` | Whoop-style readiness: recovery / sleep / 7-day load rings, last night's sleep and stages, vitals against your 30-day normal, the day rating (yesterday's until today's is given in the evening), habits and source freshness. Same `scripts/wellness.py` service as the `wellness` agent |
 | | Trends | `/wellness/trends` | 30/90/180-day SVG charts (sleep, HRV with its normal band, resting HR, load and load ratio, steps, exercise, mood) with hover tooltips / tap-to-pin and a 6-month calendar heatmap. Pending days show as dashed stubs, never zeros |
 | | Drivers | `/wellness/drivers` | What moves the day rating, HRV, sleep score or resting HR (`insights.analyze` / `analyze_against`), a two-metric scatter, and the latest written story |

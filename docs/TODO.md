@@ -297,6 +297,17 @@ the time). HA statistics for the R2 start 2026-11-10, so the trend charts are ne
 - [ ] Ideas, not built (view-only for now): evening "R2 not plugged in and under 40%" Telegram nudge; home
       charging cost from kWh × utility rate.
 
+## Customizable landing page (built 2026-12-18, branch `feat/landing-widgets`)
+
+- [ ] Verify live on a phone: pin weekly volume from `/training`, edit it with the ⚙ (Miles/Time), reorder in Customize,
+      create and switch a second layout. Tested by unit/route tests and a local run against a copy of the state DB.
+- [ ] Ask the `landing` agent over Telegram to add a widget (new agent: needs an `assistant-agent-worker` restart).
+- [ ] More widgets, one small PR each (catalog entry + renderer + pin button): training zone charts and easy share,
+      wellness Today rings, day-rating insights, chores money, golf handicap trend, Home Assistant chips.
+- [ ] Pin buttons for the finance and habits widgets (no options today, so they're added from Customize only).
+- [ ] Rivian page legends are still inline HTML; switch them to `dashboard/visuals/rivian.py` `LEGENDS` like the
+      wellness trends page.
+
 ## Training page (built and live 2026-11-21, PRs #71 and #72)
 
 `scripts/training.py` / `training_store.py`, `training` agent, `/training` dashboard page (Me tab). First live sync

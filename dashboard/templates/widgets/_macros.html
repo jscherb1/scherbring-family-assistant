@@ -1,0 +1,19 @@
+{# Shared bits for landing-page widgets. #}
+{% macro ring(pct, label, sub, tone='cyan') %}
+  {% set p = [[pct or 0, 0]|max, 100]|min %}
+  <div class="hub-ring small tone-{{ tone }}" role="img" aria-label="{{ label }} {{ pct if pct is not none else 'no data' }}">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle class="track" cx="60" cy="60" r="52"/>
+      <circle class="arc" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="{{ p }} 100" transform="rotate(-90 60 60)"/>
+    </svg>
+    <div class="ring-body"><b>{{ pct|round|int if pct is not none else '–' }}{% if pct is not none %}<small>%</small>{% endif %}</b><span>{{ sub }}</span></div>
+  </div>
+{% endmacro %}
+
+{% macro legend(items) %}
+<ul class="wlegend">{% for label, cls in items %}<li><i class="sw {{ cls }}"></i>{{ label }}</li>{% endfor %}</ul>
+{% endmacro %}
+
+{% macro chip(status, text="") -%}
+  <span class="rag rag-{{ status }}" title="{{ status }}"><span class="rag-dot"></span>{{ text }}</span>
+{%- endmacro %}

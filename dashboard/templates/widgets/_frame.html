@@ -1,0 +1,27 @@
+{# One widget on the landing page: panel chrome, header links, the ⚙ gear (edit in place), customize-mode
+   move controls, the gear form slot, and the widget body. Rendered per widget so htmx can swap one alone. #}
+<section id="w-{{ w.id }}" class="hub-panel w-panel w-{{ w.size }}{{ ' ' ~ part.cls if part.cls }}{{ ' w-bare' if part.bare }}"
+         data-widget="{{ w.widget }}" aria-label="{{ w.display_title }}">
+  {% if part.anchor %}<span id="{{ part.anchor }}" class="w-anchor"></span>{% endif %}
+  <header class="w-head">
+    {% if not part.bare %}<span class="hub-label">{{ w.display_title }}</span>{% endif %}
+    <span class="w-tools">
+      {% if part.aside %}{{ part.aside }}{% endif %}
+      {% for label, href in part.links %}<a class="hub-link" href="{{ href }}">{{ label }}</a>{% endfor %}
+      {% if editable and edit %}
+        <form method="post" action="/landing/widgets/{{ w.id }}" class="w-move">
+          <input type="hidden" name="next" value="/?edit=1#w-{{ w.id }}">
+          <button class="hub-x" type="submit" name="action" value="up" aria-label="Move {{ w.display_title }} up" title="Move up"{% if first %} disabled{% endif %}>↑</button>
+          <button class="hub-x" type="submit" name="action" value="down" aria-label="Move {{ w.display_title }} down" title="Move down"{% if last %} disabled{% endif %}>↓</button>
+        </form>
+      {% endif %}
+      {% if editable %}
+        <a class="w-gear" href="/?gear={{ w.id }}{{ '&edit=1' if edit }}#w-{{ w.id }}" role="button"
+           hx-get="/landing/widgets/{{ w.id }}/edit{{ '?edit=1' if edit }}" hx-target="#wedit-{{ w.id }}" hx-swap="innerHTML"
+           aria-label="Edit {{ w.display_title }}" title="Edit widget">⚙</a>
+      {% endif %}
+    </span>
+  </header>
+  <div id="wedit-{{ w.id }}" class="w-edit">{% if gear_form %}{{ gear_form }}{% endif %}</div>
+  <div class="w-body">{{ part.body }}</div>
+</section>

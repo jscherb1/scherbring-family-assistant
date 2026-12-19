@@ -1,0 +1,19 @@
+{% from "widgets/_macros.html" import chip %}
+{% if not data.sync or not data.sync.has_data %}
+  <p class="hub-dim">No Monarch data yet.</p>
+{% else %}
+<p class="hub-dim">{{ data.month_elapsed_pct }}% of the month gone</p>
+<ul class="w-budget">
+  {% for b in data.budget %}
+  <li>
+    <span class="w-b-label">{{ b.label }} {% if b.status != 'neutral' %}{{ chip(b.status) }}{% endif %}</span>
+    <span class="w-b-amt">{{ b.actual|money }} <small>of {{ b.planned|money }}</small></span>
+    {% if b.pct is not none %}
+    <div class="bar w-b-bar"><div class="bar-fill rag-bg-{{ b.status }}" style="width: {{ [b.pct, 100]|min }}%"></div>
+      {% if b.pace %}<div class="bar-pace" style="left: {{ data.month_elapsed_pct }}%" title="where spending should be today"></div>{% endif %}</div>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% if data.projection %}<p class="hub-dim">Projected month end {{ data.projection.projected|money }} vs {{ data.projection.planned|money }} budget {{ chip(data.projection.status) }}</p>{% endif %}
+{% endif %}

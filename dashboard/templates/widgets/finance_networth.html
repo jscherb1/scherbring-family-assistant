@@ -1,0 +1,6 @@
+{% if data.networth %}{% set n = data.networth %}
+  <div class="hub-big w-money">{{ n.value|money }}</div>
+  <p class="hub-dim">{% if n.change_30d is not none %}{{ '+' if n.change_30d >= 0 }}{{ n.change_30d|money }} in 30 days{% endif %}
+    {% if n.change_ytd is not none %} · {{ '+' if n.change_ytd >= 0 }}{{ n.change_ytd|money }} this year{% endif %}</p>
+  {% if n.spark %}<svg class="spark w-spark" viewBox="0 0 240 48" preserveAspectRatio="none" aria-label="Net worth, last 90 days"><polyline points="{{ n.spark }}"/></svg>{% endif %}
+{% else %}<p class="hub-dim">No net worth data yet.</p>{% endif %}

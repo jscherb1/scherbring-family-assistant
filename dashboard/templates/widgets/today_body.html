@@ -1,0 +1,15 @@
+{% from "widgets/_macros.html" import ring %}
+{% set b = c.get('body') %}
+{% if b %}
+<div class="body-row">
+  {{ ring(b.recovery.value if b.recovery else none, 'Recovery', 'recovery', 'green') }}
+  <div>
+    {% if b.sleep.hours %}
+      <div class="hub-big">{{ '%d:%02d'|format(b.sleep.hours.value|int, ((b.sleep.hours.value % 1) * 60)|round|int) }}<small> sleep</small></div>
+      <p class="hub-dim">score {{ b.sleep.score.value|round|int if b.sleep.score else '–' }} · {{ b.sleep.bed_label or '' }} → {{ b.sleep.wake_label or '' }}</p>
+    {% else %}<p class="hub-dim">No recent sleep data.</p>{% endif %}
+    {% set h = c.get('habits') %}
+    {% if h and h.goal %}<p class="hub-dim">Habits: {% for g in h.goal %}{{ g.name }} {{ g.done }}/{{ g.target }}{{ ' · ' if not loop.last }}{% endfor %} <a href="/habits">→</a></p>{% endif %}
+  </div>
+</div>
+{% else %}<p class="hub-dim">No body data yet.</p>{% endif %}

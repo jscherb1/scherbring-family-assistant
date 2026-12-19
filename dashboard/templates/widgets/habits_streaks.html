@@ -1,0 +1,12 @@
+{% set c = data.counts %}
+<p class="hub-dim">{{ c.met }} goal{{ '' if c.met == 1 else 's' }} met · {{ c.at_risk }} at risk{% if data.owner %} · {{ data.owner }}{% endif %}</p>
+{% set goal = data.habits|selectattr('has_goal')|list %}
+{% if goal %}
+<ul class="bars w-habits">
+  {% for h in goal %}
+  <li class="{{ 'late' if h.at_risk }}"><span>{{ h.name }}</span>
+    <div class="bar"><i style="width:{{ [100 * h.done_this_period // (h.target_count or 1), 100]|min }}%"></i></div>
+    <em>{{ h.done_this_period }}/{{ h.target_count }} · 🔥 {{ h.current_streak }}</em></li>
+  {% endfor %}
+</ul>
+{% else %}<p class="hub-dim">No habits with a goal yet.</p>{% endif %}

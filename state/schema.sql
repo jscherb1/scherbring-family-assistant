@@ -962,3 +962,26 @@ CREATE TABLE IF NOT EXISTS annual_review_config (
     key    TEXT PRIMARY KEY,
     value  TEXT NOT NULL
 );
+
+-- Customizable landing page (scripts/landing.py): named layouts of reusable widgets; exactly one is active and
+-- is what "/" shows. Widget types and their options are the catalog in scripts/landing_catalog.py.
+CREATE TABLE IF NOT EXISTS landing_layout (
+    id          TEXT PRIMARY KEY,         -- uuid4 hex
+    name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    is_active   INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL,            -- local ISO
+    updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS landing_widget (
+    id          TEXT PRIMARY KEY,         -- uuid4 hex
+    layout_id   TEXT NOT NULL REFERENCES landing_layout(id) ON DELETE CASCADE,
+    widget      TEXT NOT NULL,            -- catalog key, e.g. training.volume
+    options     TEXT NOT NULL DEFAULT '{}',  -- JSON; same names/values as the source page's query params
+    size        TEXT NOT NULL DEFAULT 'm',   -- s (1 column) | m (2) | l (full width)
+    position    INTEGER NOT NULL DEFAULT 0,
+    title       TEXT,                     -- optional heading override
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_landing_widget_layout ON landing_widget (layout_id, position);

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "widgets/_pin.html" import pin_button %}
 
 {% block head %}
 <link rel="stylesheet" href="/static/wellness.css?v={{ asset_version() }}">
@@ -155,7 +156,7 @@
   {% else %}
     {% set tot = trends.totals %}
     <div class="wrange">
-      {% for d in [7, 30, 90] %}<a href="?days={{ d }}"{% if d == days %} class="active" aria-current="true"{% endif %}>{{ d }} days</a>{% endfor %}
+      {% for d in [7, 30, 90] %}<a href="?days={{ d }}{{ pin_qs }}"{% if d == days %} class="active" aria-current="true"{% endif %}>{{ d }} days</a>{% endfor %}
       <span class="wrange-dates">{% if trends.first_day %}History since {{ trends.first_day|fmt_date }}{% endif %}</span>
     </div>
     {% if trends.data_days < 3 %}
@@ -186,7 +187,7 @@
       </section>
 
       <section class="card rv-drain">
-        <h2>Parked drain</h2>
+        <h2>Parked drain {{ pin_button("rivian.chart", [("chart", "drain"), ("days", days)], pin_target, page_url, pin_layouts) }}</h2>
         {% if dr.pct_per_day is not none %}
           <div class="rv-eff-hero">
             <div><b class="rv-eff-big">{{ dr.pct_per_day }}</b><span>% per day</span></div>
@@ -201,7 +202,7 @@
       </section>
 
       <figure class="card wfig">
-        <figcaption><h2>Efficiency by day</h2><span class="wavg">{{ '%.2f'|format(tt.efficiency) if tt.efficiency else '—' }} <small>avg</small></span></figcaption>
+        <figcaption><h2>Efficiency by day</h2>{{ pin_button("rivian.chart", [("chart", "efficiency"), ("days", days)], pin_target, page_url, pin_layouts) }}<span class="wavg">{{ '%.2f'|format(tt.efficiency) if tt.efficiency else '—' }} <small>avg</small></span></figcaption>
         {% if trip_charts and trip_charts.efficiency %}
           <ul class="wlegend"><li><span class="sw s-eff"></span>mi/kWh that day</li><li><span class="sw target"></span>Average</li></ul>
           <div class="wplot">{{ trip_charts.efficiency }}</div><div class="wreadout" aria-live="polite"></div>
@@ -218,12 +219,12 @@
       </figure>
 
       <figure class="card wfig">
-        <figcaption><h2>Driving</h2><span class="wavg">{{ tot.miles_7d }} mi <small>last 7 days</small></span></figcaption>
+        <figcaption><h2>Driving</h2>{{ pin_button("rivian.chart", [("chart", "miles"), ("days", days)], pin_target, page_url, pin_layouts) }}<span class="wavg">{{ tot.miles_7d }} mi <small>last 7 days</small></span></figcaption>
         <ul class="wlegend"><li><span class="sw s-miles"></span>Miles per day</li></ul>
         <div class="wplot">{{ charts.miles }}</div><div class="wreadout" aria-live="polite"></div>
       </figure>
       <figure class="card wfig">
-        <figcaption><h2>State of charge</h2><span class="wavg">{{ e.soc_display }} <small>now</small></span></figcaption>
+        <figcaption><h2>State of charge</h2>{{ pin_button("rivian.chart", [("chart", "soc"), ("days", days)], pin_target, page_url, pin_layouts) }}<span class="wavg">{{ e.soc_display }} <small>now</small></span></figcaption>
         <ul class="wlegend"><li><span class="sw s-soc"></span>Daily average</li><li><span class="sw s-soc band"></span>Daily low–high</li><li><span class="sw target"></span>Charge limit</li></ul>
         <div class="wplot">{{ charts.soc }}</div><div class="wreadout" aria-live="polite"></div>
       </figure>
@@ -254,7 +255,7 @@
       </section>
 
       <figure class="card wfig card-wide">
-        <figcaption><h2>Estimated range</h2><span class="wavg">{{ e.range_mi }} mi <small>now</small></span></figcaption>
+        <figcaption><h2>Estimated range</h2>{{ pin_button("rivian.chart", [("chart", "range"), ("days", days)], pin_target, page_url, pin_layouts) }}<span class="wavg">{{ e.range_mi }} mi <small>now</small></span></figcaption>
         <div class="wplot rv-range-plot">{{ charts.range }}</div><div class="wreadout" aria-live="polite"></div>
       </figure>
     </div>

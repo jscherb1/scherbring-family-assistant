@@ -1,4 +1,4 @@
-"""Home page: Today (the merged Summary + My Hub page), the Week page, their /api twins, and dismissing attention items.
+"""Home page: Today (the customizable landing page, see routers/landing.py), the Week page, their /api twins, and dismissing attention items.
 
 Under /archive, "/" still renders the old Summary page. Dismiss/restore are plain form POSTs guarded by the same
 same-origin check as the ask box; dismissals are the one shared store (see dismissals.py).
@@ -10,6 +10,7 @@ from .. import dismissals
 from ..data import summary, today, week
 from ..web import ARCHIVE, render
 from .ask import _same_origin
+from .landing import landing_context
 
 router = APIRouter()
 
@@ -19,12 +20,15 @@ def _home():
 
 
 @router.get("/", include_in_schema=False)
-def landing(request: Request, sent: int = 0, ask_error: str = ""):
+def landing(request: Request, sent: int = 0, ask_error: str = "", edit: int = 0, gear: str = "", error: str = ""):
     if ARCHIVE.get():
         return render(request, "summary/index.html", "summary", "overview", "Summary",
                       data=summary.get_summary(), sent=bool(sent), ask_error=ask_error)
+    # The active landing layout's widgets (routers/landing.py); ?edit=1 is customize mode, ?gear=<id> opens one
+    # widget's editor without JavaScript.
     return render(request, "today/index.html", "today", "today", "Today",
-                  data=today.get_today(), sent=bool(sent), ask_error=ask_error)
+                  **landing_context(request, sent=bool(sent), ask_error=ask_error, edit=bool(edit), gear=gear,
+                                    error=error))
 
 
 @router.get("/api/today")

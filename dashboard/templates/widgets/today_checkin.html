@@ -1,0 +1,13 @@
+{% set m = c.get('mood') %}
+{% if m and m.today %}
+  <div class="hub-big">{{ m.today.score }}<small>/10 today</small></div>
+  <p class="hub-dim">7-day avg {{ m.avg_7 if m.avg_7 is not none else '–' }} · {{ m.streak }}-day streak</p>
+  {% if m.today.note %}<p class="hub-note">“{{ m.today.note }}”</p>{% endif %}
+{% else %}
+  <p class="hub-dim">How was today?</p>
+  <form method="post" action="/wellness/checkin" class="quick-rate">
+    <input type="hidden" name="date" value="{{ data.date }}"><input type="hidden" name="next" value="/">
+    {% for n in range(1, 11) %}<button type="submit" name="score" value="{{ n }}" aria-label="Rate today {{ n }}">{{ n }}</button>{% endfor %}
+  </form>
+  <p class="hub-dim"><a href="/checkin">Full check-in: questions and habits →</a></p>
+{% endif %}
