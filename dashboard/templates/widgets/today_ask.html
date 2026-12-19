@@ -1,0 +1,12 @@
+<form method="post" action="/ask" class="today-ask"
+      hx-post="/ask" hx-target="#ask-result" hx-swap="innerHTML"
+      hx-on::after-request="if (event.detail.successful) this.reset()">
+  <label class="sr-only" for="ask-text">Message the assistant</label>
+  <input id="ask-text" name="text" maxlength="2000" required autocomplete="off"
+         placeholder="Ask or tell the assistant…">
+  <button class="button" type="submit">Send</button>
+  <div id="ask-result" class="today-ask-result" aria-live="polite">
+    {% if ctx.sent %}<p class="ask-note ok" role="status">Sent. The reply will arrive in Telegram.</p>{% endif %}
+    {% if ctx.ask_error %}<p class="ask-note err" role="status">{{ ctx.ask_error }}</p>{% endif %}
+  </div>
+</form>

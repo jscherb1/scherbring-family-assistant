@@ -12,14 +12,19 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from .. import charts
+from ..data import landing as landing_data
 from ..data import training as data
+from ..visuals import training as visuals
+from ..visuals.training import (  # noqa: F401  shared with the landing widgets
+    hours as _hours, longest_chart as _longest_chart, mi as _mi, volume_chart as _volume_chart, window as _window,
+    weekly_default_start as _weekly_default_start)
 from ..web import render
 
 router = APIRouter()
 
-RANGES = (30, 90, 180, 365)
+RANGES = visuals.RANGES
 BUCKETS = ("day", "week", "month")
-METRICS = ("distance", "time")
+METRICS = visuals.METRICS
 ZONE_CLS = [f"tz tz{i}" for i in range(6)]
 SYNC_COMMAND = "python scripts/training_store.py sync"
 
@@ -51,19 +56,11 @@ def _dur(seconds):
     return f"{h}h {m:02d}m" if h else f"{m}m"
 
 
-def _hours(v):
-    return f"{v:.1f}h".replace(".0h", "h")
-
-
 def _pace(sec_per_mi):
     if not sec_per_mi:
         return "-"
     m, s = divmod(round(sec_per_mi), 60)
     return f"{m}:{s:02d}"
-
-
-def _mi(v):
-    return f"{v:.1f}".rstrip("0").rstrip(".") if v is not None else "-"
 
 
 def _pct(v):
@@ -96,14 +93,15 @@ def _zone_legend(defs):
 class Query_:
     """The page's query state, with helpers to build links that keep it."""
 
-    def __init__(self, metric, range_, start, end, bucket, sports, default_sports):
+    def __init__(self, metric, range_, start, end, bucket, sports, default_sports, pin=""):
         self.metric, self.range, self.start, self.end, self.bucket = metric, range_, start, end, bucket
+        self.pin = pin                            # landing widget being edited ("Open on page"), kept on links
         self.sports = sports                      # explicit selection from the URL, or None
         self.selected = sports or default_sports  # what the chips show
 
     def href(self, **over):
         d = {"metric": self.metric, "range": self.range, "start": self.start, "end": self.end,
-             "bucket": self.bucket, "sports": self.sports}
+             "bucket": self.bucket, "pin": self.pin, "sports": self.sports}
         d.update(over)
         if d["start"] or d["end"]:
             d["range"] = ""
@@ -114,25 +112,6 @@ class Query_:
         return "/training" + ("?" + urlencode(pairs) if pairs else "")
 
 
-def _window(range_, start, end, today):
-    """(start, end, error) to pass to the service; range presets are rolling windows ending today."""
-    if start or end:
-        return start or None, end or None, None
-    if range_:
-        try:
-            n = int(range_)
-        except ValueError:
-            n = 0
-        if n not in RANGES:
-            return None, None, f"Range must be one of {', '.join(map(str, RANGES))} days."
-        return (today - timedelta(days=n - 1)).isoformat(), today.isoformat(), None
-    return None, None, None
-
-
-def _weekly_default_start(today):
-    return (today - timedelta(days=today.weekday()) - timedelta(weeks=11)).isoformat()
-
-
 # ---------------------------------------------------------------------------
 # chart composition
 # ---------------------------------------------------------------------------
@@ -140,24 +119,6 @@ def _weekly_default_start(today):
 
 def _labels(rows):
     return {r["bucket_start"]: r["label"] for r in rows}
-
-
-def _volume_chart(v, metric):
-    rows = v["rows"]
-    dates = [r["bucket_start"] for r in rows]
-    if metric == "distance":
-        vals = {r["bucket_start"]: r["distance_mi"] for r in rows}
-        avg = {r["bucket_start"]: r["rolling_avg"] for r in rows}
-        f, yf, name = (lambda x: f"{_mi(x)} mi"), (lambda x: f"{x:g}"), "Miles per week"
-    else:
-        vals = {r["bucket_start"]: r["time_s"] / 3600 for r in rows}
-        avg = {r["bucket_start"]: r["rolling_avg"] / 3600 for r in rows}
-        f, yf, name = _hours, (lambda x: f"{x:g}h"), "Hours per week"
-    labels = {r["bucket_start"]: f"Wk of {charts._day_label(r['bucket_start'])}" for r in rows}
-    return charts.timeseries(dates, [
-        {"kind": "bars", "values": vals, "cls": "s-load", "label": name.split(" per")[0], "fmt": f},
-        {"kind": "line", "values": avg, "cls": "avg", "label": "4-week avg", "fmt": f},
-    ], y_min=0, y_fmt=yf, label=f"{name}, with 4-week rolling average", labels=labels, sync="tr-volume")
 
 
 def _nice_top(max_value):
@@ -206,23 +167,6 @@ def _easy_chart(e):
         labels={r["bucket_start"]: f"Wk of {charts._day_label(r['bucket_start'])}" for r in rows}, sync="tr-easy")
 
 
-def _longest_chart(lg, metric):
-    rows = lg["rows"]
-    dates = [r["bucket_start"] for r in rows]
-    key = "longest_distance" if metric == "distance" else "longest_time"
-    vals = {}
-    for r in rows:
-        b = r[key]
-        if b:
-            vals[r["bucket_start"]] = b["distance_mi"] if metric == "distance" else (b["moving_s"] or 0) / 3600
-    f = (lambda x: f"{_mi(x)} mi") if metric == "distance" else _hours
-    return charts.timeseries(dates, [
-        {"kind": "bars", "values": vals, "cls": "s-ati", "label": "Longest run", "fmt": f}],
-        y_min=0, y_fmt=(lambda x: f"{x:g}") if metric == "distance" else (lambda x: f"{x:g}h"),
-        label=f"Longest run per week by {'distance' if metric == 'distance' else 'time'}",
-        labels={r["bucket_start"]: f"Wk of {charts._day_label(r['bucket_start'])}" for r in rows}, sync="tr-longest")
-
-
 def _summary_text(parts):
     return " ".join(p for p in parts if p)
 
@@ -238,7 +182,7 @@ def _first_error(*results):
 
 @router.get("/training", include_in_schema=False)
 def training_page(request: Request, metric: str = "distance", range: str = "", start: str = "", end: str = "",
-                  bucket: str = "week", sports: list[str] = Query(default=[])):
+                  bucket: str = "week", sports: list[str] = Query(default=[]), pin: str = ""):
     today = date.today()
     sports_list = _split(sports)
     avail = data.get_sports()
@@ -246,10 +190,15 @@ def training_page(request: Request, metric: str = "distance", range: str = "", s
         return render(request, "training/overview.html", "training", "overview", "Training", fatal=avail["error"])
     total_count = sum(s["count"] for s in avail)
     defaults = [s["group"] for s in avail if s["default"]]
-    q = Query_(metric, range, start, end, bucket, sports_list, defaults)
+    q = Query_(metric, range, start, end, bucket, sports_list, defaults, pin)
+    # 📌 Pin: the volume / longest-run charts' settings as the landing widgets' options (same param names)
+    pin_params = [("metric", metric), ("range", range), ("start", start), ("end", end)] + \
+        [("sports", s) for s in (sports_list or [])]
 
     ctx = dict(avail=avail, q=q, sync_command=SYNC_COMMAND, empty=total_count == 0, input_error=None, fatal=None,
-               ranges=[], metrics=[], buckets=[], chips=[], custom=False)
+               ranges=[], metrics=[], buckets=[], chips=[], custom=False,
+               pin_params=pin_params, pin_target=landing_data.pin_target(pin), pin_layouts=landing_data.get_layouts(),
+               page_url=q.href())
     # controls are always rendered, even when the input is bad, so it can be fixed in place
     ctx["ranges"] = [{"label": f"{n} days", "href": q.href(range=str(n), start="", end=""),
                       "active": (q.range == str(n)) or (not q.range and not (start or end) and n == 30)}

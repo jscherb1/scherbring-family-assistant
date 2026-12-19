@@ -1,0 +1,16 @@
+<div class="glance">
+  {% for g in data.glance %}
+    <section class="glance-row">
+      <h3>{{ g.tab }}</h3>
+      <div class="glance-tiles">
+        {% for t in g.tiles %}
+          <a class="glance-tile {{ t.state }}" href="{{ t.href }}">
+            <span class="hub-label">{{ t.title }}</span>
+            <b>{{ t.headline }}</b>
+            <span class="hub-dim">{{ t.sub }}</span>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+</div>

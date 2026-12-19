@@ -12,12 +12,13 @@ from . import myhub, summary
 
 LEVELS = {"urgent": 0, "warn": 1, "info": 2}
 SUMMARY_ONLY = ("agent:", "cred:")
+# Glance row per Summary tile, matching the nav tab each tile's page lives under (dashboard/web.py SECTIONS).
 TILE_TAB = {
-    "Wellness": "Me", "Habits": "Me", "Fitness": "Me",
+    "Wellness": "Me", "Habits": "Me", "Fitness": "Me", "Golf": "Me",
     "Chores": "Family", "Family": "Family",
-    "Dinner": "Home", "Home & yard": "Home", "Hy-Vee": "Home",
-    "Finance": "Money",
-    "Agent": "System", "Scheduled tasks": "System",
+    "Dinner": "Home", "Home & yard": "Home", "Hy-Vee": "Home", "Rivian": "Home",
+    "Money": "Money",
+    "Agent": "System", "Scheduled tasks": "System", "Review": "System",
 }
 TAB_ORDER = ["Me", "Family", "Home", "Money", "System"]
 

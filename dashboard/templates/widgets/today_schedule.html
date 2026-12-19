@@ -1,0 +1,22 @@
+{% set s = c.get('schedule') %}
+{% if s %}
+<div class="hub-cols">
+  <div>
+    <h3>Calendar</h3>
+    {% if s.today %}<ul class="tl">{% for e in s.today %}<li><time>{{ e.start_time or 'All day' }}</time><span>{{ e.title }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="hub-dim">Nothing on the calendar.</p>{% endif %}
+    <h3>Dinner</h3>
+    <p><a href="/meals/plan">{{ s.dinner.title if s.dinner else 'Nothing planned' }}</a></p>
+  </div>
+  <div>
+    <h3>Tasks</h3>
+    {% if s.tasks.overdue or s.tasks.today %}
+      <ul class="tl">
+        {% for t in s.tasks.overdue %}<li class="late"><time>{{ t.day[5:] }}</time><span>{{ t.title }}</span></li>{% endfor %}
+        {% for t in s.tasks.today %}<li><time>Today</time><span>{{ t.title }}</span></li>{% endfor %}
+      </ul>
+    {% else %}<p class="hub-dim">Nothing due today.</p>{% endif %}
+    <p class="hub-dim">{{ s.tasks.open }} open task{{ '' if s.tasks.open == 1 else 's' }}</p>
+  </div>
+</div>
+{% else %}<p class="hub-dim">No calendar or task snapshot yet. Message “refresh my hub”.</p>{% endif %}

@@ -1,0 +1,52 @@
+{# The ⚙ editor, generated from the widget's catalog option schema: enum -> segmented buttons (or a select
+   when long), multi -> toggle chips. Same schema the service validates against, so it can't drift. #}
+<form class="w-gear-form" method="post" action="/landing/widgets/{{ w.id }}"
+      hx-post="/landing/widgets/{{ w.id }}" hx-target="#w-{{ w.id }}" hx-swap="outerHTML">
+  <input type="hidden" name="next" value="/{{ '?edit=1' if edit }}#w-{{ w.id }}">
+  {% if edit %}<input type="hidden" name="edit" value="1">{% endif %}
+  {% if error %}<p class="ask-note err" role="alert">{{ error }}</p>{% endif %}
+  {% for key, opt in spec.options.items() %}
+    {% set cur = w.options.get(key) %}
+    <fieldset class="w-opt">
+      <legend>{{ opt.label }}</legend>
+      {% if opt.type == 'multi' %}
+        <div class="w-seg">
+        {% for v, label in opt['values'] %}
+          <label class="w-chip"><input type="checkbox" name="opt_{{ key }}" value="{{ v }}"{% if v in (cur or []) %} checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+        </div>
+        <input type="hidden" name="has_{{ key }}" value="1">
+      {% elif opt['values']|length <= 5 %}
+        <div class="w-seg">
+        {% for v, label in opt['values'] %}
+          <label class="w-chip"><input type="radio" name="opt_{{ key }}" value="{{ v }}"{% if v == cur %} checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+        </div>
+      {% else %}
+        <select name="opt_{{ key }}" aria-label="{{ opt.label }}">
+          {% for v, label in opt['values'] %}<option value="{{ v }}"{% if v == cur %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      {% endif %}
+      {% if opt.hint %}<small class="hub-dim">{{ opt.hint }}</small>{% endif %}
+    </fieldset>
+  {% endfor %}
+  {% if spec.sizes|length > 1 %}
+    <fieldset class="w-opt"><legend>Size</legend>
+      <div class="w-seg">
+      {% for s in spec.sizes %}
+        <label class="w-chip"><input type="radio" name="size" value="{{ s }}"{% if s == w.size %} checked{% endif %}><span>{{ size_labels[s] }}</span></label>
+      {% endfor %}
+      </div>
+    </fieldset>
+  {% endif %}
+  <label class="w-opt w-title"><span>Title</span>
+    <input name="title" value="{{ w.title or '' }}" maxlength="80" placeholder="{{ spec.title }}"></label>
+  <div class="w-actions">
+    <button class="button" type="submit" name="action" value="update">Save</button>
+    <a class="hub-link" href="/{{ '?edit=1' if edit }}#w-{{ w.id }}"
+       onclick="this.closest('.w-edit').innerHTML=''; return false;">Cancel</a>
+    {% if open_href %}<a class="hub-link" href="{{ open_href }}" title="Change it with the full page controls, then press Update pinned widget">Open on page</a>{% endif %}
+    <button class="hub-x w-remove" type="submit" name="action" value="remove"
+            hx-confirm="Remove {{ w.display_title }} from this layout?">Remove</button>
+  </div>
+</form>

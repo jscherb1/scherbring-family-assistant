@@ -37,6 +37,7 @@ You (Telegram) → telegram_bridge.py → inbox (SQLite) → agent_worker.py (Cl
 | `.claude/agents/ha-overview.md` | Home Assistant status/health subagent — same data as the dashboard's Home > Home Assistant pages: what needs attention, recommendations, thermostat/door/garage state, and a few allow-listed changes (thermostats, kid door alerts, Christmas lights), plus read-only Rivian R2 status via `rivian_store.py` |
 | `.claude/agents/golf.md` | Golf subagent: 18-hole rounds and handicap (mirrors the Handicap Google Sheet), logging rounds, reading scorecard photos sent in chat |
 | `.claude/agents/habits.md` | Habits subagent — habit/streak tracker (daily or weekly goals, no-goal counters), logging, streaks, and the daily at-risk nudge |
+| `.claude/agents/landing.md` | Landing-page subagent — arranges the dashboard's landing page (`/`): adds, removes, moves and resizes widgets, sets their options (e.g. weekly running volume in hours), and manages named layouts (create, copy, switch) |
 | `.claude/agents/home-maintenance.md` | Home-maintenance subagent — recurring indoor maintenance items (HVAC filters, smoke detector batteries, etc.), completion log, and the weekly proactive due-check |
 | `.claude/agents/home-assistant.md` | Home-assistant subagent (Phases 1-3) — ad-hoc smart-home control/query via the hosted Home Assistant connector plus a local `ha` MCP server (vendor/ha-mcp) for automation/script/scene/helper/dashboard authoring and history/log debugging; proactive monitoring is a later phase |
 | `vendor/ha-mcp/` | Vendored [`homeassistant-ai/ha-mcp`](https://github.com/homeassistant-ai/ha-mcp) (PyPI package, `.venv`) — runs as a loopback-only local HTTP server (`systemd/assistant-ha-mcp.service`) that Claude connects to via the `ha` entry in `.mcp.json` |
@@ -67,7 +68,7 @@ You (Telegram) → telegram_bridge.py → inbox (SQLite) → agent_worker.py (Cl
 | `scripts/retirement_workbook.py` | Builds the user-editable `.xlsx` retirement modeling workbook (xlsxwriter) |
 | `scripts/drive_upload.py` | Path-based Google Drive upload/in-place-update CLI (own OAuth token) for the binary `.xlsx` workbook |
 | `.mcp.json` | Project MCP config (Todoist HTTP/OAuth, local `ha`, vendored `monarch`). Gitignored. See `.mcp.json.example`. |
-| `state/schema.sql` | SQLite schema for `agent_results`, `recipes`, `scheduled_tasks`, `scheduled_task_runs`, `kid_memories`, `kid_memory_triggers`, `lawn_garden_plants`, `lawn_garden_products`, `lawn_garden_program`, `lawn_garden_treatments`, `lawn_garden_issues`, `lawn_garden_config`, `profile_people`, `profile_people_facts`, `profile_facts`, `weather_config`, `weather_alerts`, `home_maintenance_items`, `home_maintenance_completions`, `hyvee_purchase_history`, `hyvee_item_prefs`, `hyvee_feedback_log`, `hyvee_cart_runs`, `finance_who_map`, `finance_tag_log`, `finance_rule_proposals`, `finance_report_log`, `finance_config`, `money_sync_runs`, `money_accounts`, `money_transactions`, `money_budget_totals`, `money_budget_lines`, `money_networth_history`, `money_recurring`, `money_holdings`, `money_config`, `annual_event_plan`, `annual_budget_proposals`, `annual_review_config`, `fitness_workout_library`, `fitness_weekly_plans`, `habits`, `habit_logs`, `habit_config`, `golf_rounds`, `golf_courses`, `golf_config`, `day_ratings`, `insight_daily`, `insight_reports`, `journal_questions`, `journal_answers`, `calendar_load`, `hub_items`, `system_health`, `chore_kids`, `chores`, `chore_assignments`, `chore_completions`, `chore_ledger`, `chore_config`, `ha_health_runs`, `review_runs`, `review_findings`, `rivian_trips`, `rivian_drain`, `rivian_sync`, `activities`, `activity_zone_time`, `training_config` |
+| `state/schema.sql` | SQLite schema for `agent_results`, `recipes`, `scheduled_tasks`, `scheduled_task_runs`, `kid_memories`, `kid_memory_triggers`, `lawn_garden_plants`, `lawn_garden_products`, `lawn_garden_program`, `lawn_garden_treatments`, `lawn_garden_issues`, `lawn_garden_config`, `profile_people`, `profile_people_facts`, `profile_facts`, `weather_config`, `weather_alerts`, `home_maintenance_items`, `home_maintenance_completions`, `hyvee_purchase_history`, `hyvee_item_prefs`, `hyvee_feedback_log`, `hyvee_cart_runs`, `finance_who_map`, `finance_tag_log`, `finance_rule_proposals`, `finance_report_log`, `finance_config`, `money_sync_runs`, `money_accounts`, `money_transactions`, `money_budget_totals`, `money_budget_lines`, `money_networth_history`, `money_recurring`, `money_holdings`, `money_config`, `annual_event_plan`, `annual_budget_proposals`, `annual_review_config`, `fitness_workout_library`, `fitness_weekly_plans`, `habits`, `habit_logs`, `habit_config`, `golf_rounds`, `golf_courses`, `golf_config`, `day_ratings`, `insight_daily`, `insight_reports`, `journal_questions`, `journal_answers`, `calendar_load`, `hub_items`, `system_health`, `chore_kids`, `chores`, `chore_assignments`, `chore_completions`, `chore_ledger`, `chore_config`, `ha_health_runs`, `review_runs`, `review_findings`, `rivian_trips`, `rivian_drain`, `rivian_sync`, `activities`, `activity_zone_time`, `training_config`, `landing_layout`, `landing_widget` |
 | `state/agent_results.db` | The state store (auto-created; gitignored — holds personal data) |
 | `scripts/state_store.py` | Zero-dep CLI the subagents call to write/read continuity results |
 | `scripts/recipes.py` | Shared recipe service (rules, add/edit/delete, cooking history, feedback) used by both the CLI and the dashboard |
@@ -126,6 +127,9 @@ You (Telegram) → telegram_bridge.py → inbox (SQLite) → agent_worker.py (Cl
 | `scripts/fastlane_store.py` | CLI for the fast lane: `test "<text>" [--model]` (dry run, Tier 0 only unless `--model`; exit 0 would take it / 1 would pass / 2 bad input) and `eval --file <history>` (coverage report) |
 | `scripts/habits.py` | Shared habit-tracker service (streak rules, logging, at-risk). The single code path used by both `habits_store.py` and the dashboard |
 | `scripts/habits_store.py` | Zero-dep CLI over `habits.py` for the habits subagent (habit/log/at-risk/config sub-commands) |
+| `scripts/landing.py` | Shared landing-page service: named layouts (one active), widgets with size/position/options, validation against the catalog, pin-from-page. The single code path used by `landing_store.py` and the dashboard |
+| `scripts/landing_catalog.py` | The landing-page widget catalog (data only): every widget type, its sizes, and its options with allowed values; option names match the source page's query params |
+| `scripts/landing_store.py` | Zero-dep CLI over `landing.py` for the landing subagent (catalog / layouts / widgets sub-commands) |
 | `scripts/home_maintenance_store.py` | Zero-dep CLI for home maintenance data (item/completion/due sub-commands) |
 | `.claude/agents/hyvee.md` | Hy-Vee cart-builder subagent — resolves the Todoist shopping list to specific products and builds (never places) a Hy-Vee Aisles Online cart |
 | `scripts/hyvee_store.py` | Zero-dep CLI for the cart-builder decision store (history / prefs / feedback / seed / resolve / rank / run sub-commands) |
@@ -484,6 +488,34 @@ python scripts/scheduler_store.py add --name "habits-daily-nudge" \
   --prompt "Delegate to the habits subagent to run the daily at-risk check." \
   --cron "0 19 * * *" --target-chat-id "<your chat_id>"
 ```
+
+## Customizable landing page
+
+The dashboard's landing page (`/`, titled Today) is built from **reusable widgets**: the Today panels
+(ask box, needs attention, on today, check-in, weather, kids' chores, body, week ahead, glance rows), single
+summary tiles, and charts from the section pages (weekly running volume, longest run, wellness trend charts,
+Rivian charts, this month's budget, net worth, habit streaks). You choose which widgets show, their order and
+size, and each widget's options, with no code changes. The `landing` subagent and the dashboard run the
+**same code** (`scripts/landing.py`) against the same tables (`landing_layout`, `landing_widget`).
+
+- **Layouts**: keep any number of named layouts ("Default", "Race week", "Budget month"). One is active and is
+  what `/` shows. A fresh install seeds "Default", which looks exactly like the old fixed Today page.
+- **Options use the source page's own controls.** A widget's options have the same names and values as its page's
+  query params, so `training.volume` takes `metric=distance|time`, `sports`, `range` just like `/training`.
+- **Three ways to set it up:**
+  - **📌 Pin** on a chart (Training, Wellness trends, Rivian) adds it to the landing page with the settings
+    currently picked on that page. Custom date ranges are saved as the nearest rolling window so the widget
+    stays current.
+  - **⚙ gear** on any widget edits it in place: options (generated from the catalog), size, title, remove.
+    "Open on page" opens the source page with the widget's settings, where the pin button reads
+    **Update pinned widget**.
+  - **Customize** (`/?edit=1`) switches, creates, copies, renames and deletes layouts, adds widgets from the
+    catalog, and moves widgets up and down.
+  - Or ask: "put my weekly running volume in hours on my landing page", "switch to my race week layout".
+- Adding a widget type = an entry in `scripts/landing_catalog.py` plus a renderer in
+  `dashboard/widgets/registry.py` (a test checks the two match) and, for charts, a pin button on its page.
+
+No scheduled task.
 
 ## Training (running volume + heart-rate zones)
 

@@ -1,0 +1,5 @@
+{% set w = c.get('weather') %}
+{% if w %}
+  <div class="hub-big">{{ w.high_f|round|int if w.high_f is not none else '–' }}<small>° / {{ w.low_f|round|int if w.low_f is not none else '–' }}°</small></div>
+  <p class="hub-dim">{{ ('%.1f in rain'|format(w.precip_in)) if w.precip_in else 'Dry' }}{{ ' · wind %d mph'|format(w.wind_mph) if w.wind_mph }}</p>
+{% else %}<p class="hub-dim">No forecast yet.</p>{% endif %}

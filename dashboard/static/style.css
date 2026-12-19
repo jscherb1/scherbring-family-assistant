@@ -2434,3 +2434,14 @@ kbd {
 .ha-more { margin: 10px 0; }
 .ha-more summary { cursor: pointer; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); padding: 8px 0; }
 .ha-more[open] summary { margin-bottom: 8px; }
+
+/* ---- 📌 Pin to landing page (dashboard/templates/widgets/_pin.html), on section-page charts ---- */
+.w-pin { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 0 auto; }
+.w-pin-btn { font: inherit; font-size: 11px; letter-spacing: .06em; color: var(--text-muted); background: none;
+  border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
+.w-pin-btn:hover, .w-pin-btn:focus-visible { color: var(--accent); border-color: var(--accent); }
+.w-pin-layout { font: inherit; font-size: 11px; color: var(--text); background: var(--card-bg); border: 1px solid var(--border);
+  border-radius: 8px; padding: 2px 6px; }
+.w-pin-done { font-size: 12px; color: var(--ok); margin-left: auto; }
+.w-pin-done a { color: inherit; text-decoration: underline; }
+.w-pin-done.err { color: var(--warn); }

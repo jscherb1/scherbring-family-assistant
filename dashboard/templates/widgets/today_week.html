@@ -1,0 +1,18 @@
+{% set s = c.get('schedule') %}
+{% set week = [] %}
+{% if s %}
+{% for e in s.upcoming %}{% set _ = week.append({'day': e.day, 'time': e.start_time or '', 'title': e.title, 'cls': ''}) %}{% endfor %}
+{% for t in s.tasks.soon %}{% set _ = week.append({'day': t.day, 'time': '', 'title': t.title, 'cls': 'task'}) %}{% endfor %}
+{% for d in s.next_dinners %}{% set _ = week.append({'day': d.day, 'time': '', 'title': 'Dinner: ' ~ d.title, 'cls': 'meal'}) %}{% endfor %}
+{% endif %}
+{% set week = week|sort(attribute='day') %}
+<p class="hub-dim w-key">calendar · <span class="tl-key task">tasks</span> · <span class="tl-key meal">dinners</span></p>
+{% if week %}
+  <ul class="tl week">{% for e in week[:10] %}<li class="{{ e.cls }}"><time>{{ e.day[5:] }} {{ e.time }}</time><span>{{ e.title }}</span></li>{% endfor %}</ul>
+  {% if week|length > 10 %}
+    <details class="hub-more"><summary>{{ week|length - 10 }} more</summary>
+      <ul class="tl week">{% for e in week[10:] %}<li class="{{ e.cls }}"><time>{{ e.day[5:] }} {{ e.time }}</time><span>{{ e.title }}</span></li>{% endfor %}</ul>
+    </details>
+  {% endif %}
+{% elif s %}<p class="hub-dim">Nothing scheduled in the next 7 days.</p>
+{% else %}<p class="hub-dim">No calendar or task snapshot yet. Message “refresh my hub”.</p>{% endif %}

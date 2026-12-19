@@ -212,6 +212,7 @@ def client(state):
     "/api/finance/reports", "/finance/reports?year=2025", "/api/finance/annual", "/api/finance/annual/plan",
     "/golf", "/golf/courses", "/api/golf", "/api/golf/courses",
     "/habits", "/habits?owner=Justin", "/api/habits", "/habits/analysis", "/api/habits/analysis",
+    "/?edit=1", "/api/landing", "/api/landing/catalog", "/api/landing/layouts",
     "/review", "/review?show=all", "/review?show=dismissed", "/api/review",
     "/rating", "/rating/insights", "/api/rating", "/api/rating/insights",
     "/wellness", "/wellness/trends", "/wellness/trends?range=30&heat=hrv", "/wellness/trends?range=180",
@@ -350,7 +351,9 @@ def test_read_only_except_allowlisted_write_routes(client):
                "/chores/payout", "/chores/backfill", "/chores/undo",
                "/kids/{kid_id}/chores/{chore_id}/done", "/kids/{kid_id}/chores/{chore_id}/undo",
                "/reconnect/drive/start", "/reconnect/drive/complete", "/reconnect/monarch/recheck", "/finance/refresh",
-               "/finance/plan", "/finance/plan/{event_id}/update", "/finance/plan/{event_id}/delete", "/home/ha/act", "/home/ha/dismiss", "/home/ha/restore"}
+               "/finance/plan", "/finance/plan/{event_id}/update", "/finance/plan/{event_id}/delete", "/home/ha/act", "/home/ha/dismiss", "/home/ha/restore",
+               "/landing/pin", "/landing/widgets", "/landing/widgets/{widget_id}", "/landing/layouts", "/landing/layouts/switch",
+               "/landing/layouts/{layout_id}"}
     writes = {r.path for r in app.routes
               if getattr(r, "methods", None) and r.methods & {"POST", "PUT", "PATCH", "DELETE"}}
     assert writes <= allowed, f"unexpected write routes: {writes - allowed}"

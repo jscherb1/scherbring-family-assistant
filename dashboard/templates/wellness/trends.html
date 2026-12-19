@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "wellness/_macros.html" import figure %}
+{% from "widgets/_pin.html" import pin_button %}
 
 {% block head %}<link rel="stylesheet" href="/static/wellness.css?v={{ asset_version() }}">{% endblock %}
 
@@ -15,9 +16,9 @@
 {% set s = data.series %}
 <div class="wellness" id="trends">
   <nav class="wrange" aria-label="Range">
-    {% for r in data.ranges %}<a href="/wellness/trends?range={{ r }}&heat={{ heat.metric if not heat.error else 'rating' }}"
+    {% for r in data.ranges %}<a href="/wellness/trends?range={{ r }}&heat={{ heat.metric if not heat.error else 'rating' }}{{ pin_qs }}"
        class="{{ 'active' if r == data.range }}" {% if r == data.range %}aria-current="true"{% endif %}
-       hx-get="/wellness/trends?range={{ r }}&heat={{ heat.metric if not heat.error else 'rating' }}" hx-target="#trends"
+       hx-get="/wellness/trends?range={{ r }}&heat={{ heat.metric if not heat.error else 'rating' }}{{ pin_qs }}" hx-target="#trends"
        hx-select="#trends" hx-swap="outerHTML" hx-push-url="true">{{ r }} days</a>{% endfor %}
     <span class="wrange-dates">{{ data.start|fmt_date }} – {{ data.end|fmt_date }}</span>
   </nav>
@@ -25,41 +26,53 @@
   <h2 class="wsection">Sleep</h2>
   <div class="wgrid">
     {{ figure("Hours asleep", charts.sleep, s.sleep_hours, fmt,
-              [("Score 67+", "s-sleep z-good"), ("34–66", "s-sleep z-mid"), ("Under 34", "s-sleep z-bad"), ("7-day avg", "avg"), ("Target", "target")],
-              note="Each night is filed on the morning you wake up. Bar colour = sleep score.") }}
-    {{ figure("Sleep window", charts.window, none, fmt, [("Bed → wake", "s-window")],
-              note=("Average bedtime " ~ data.sleep.avg_bed ~ " · varies ±" ~ data.sleep.bedtime_sd_min ~ " min (last 14 nights)") if data.sleep.bedtime_sd_min is not none else "Bedtime consistency needs at least 5 nights.") }}
-    {{ figure("Sleep score", charts.score, s.sleep_score, fmt, [("Score", "s-score"), ("67+ good", "zone-ok"), ("7-day avg", "avg")]) }}
-    {{ figure("Sleep stages", charts.stages, none, fmt, [("Deep", "s-deep"), ("REM", "s-rem"), ("Light", "s-light"), ("Awake", "s-awake")],
-              note="Share of each night. Nights before REM tracking started (Aug 18) are left out.") }}
+              legends.sleep,
+              note="Each night is filed on the morning you wake up. Bar colour = sleep score.",
+              pin=pin_button("wellness.trend", [("chart", "sleep"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
+    {{ figure("Sleep window", charts.window, none, fmt, legends.window,
+              note=("Average bedtime " ~ data.sleep.avg_bed ~ " · varies ±" ~ data.sleep.bedtime_sd_min ~ " min (last 14 nights)") if data.sleep.bedtime_sd_min is not none else "Bedtime consistency needs at least 5 nights.",
+              pin=pin_button("wellness.trend", [("chart", "window"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
+    {{ figure("Sleep score", charts.score, s.sleep_score, fmt, legends.score,
+              pin=pin_button("wellness.trend", [("chart", "score"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
+    {{ figure("Sleep stages", charts.stages, none, fmt, legends.stages,
+              note="Share of each night. Nights before REM tracking started (Aug 18) are left out.",
+              pin=pin_button("wellness.trend", [("chart", "stages"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
   </div>
 
   <h2 class="wsection">Heart &amp; recovery</h2>
   <div class="wgrid">
     {% set hb = data.hrv_band|selectattr('source', 'equalto', 'coros')|list %}
     {{ figure("Overnight HRV", charts.hrv, s.hrv, fmt,
-              [("HRV", "s-hrv"), ("Normal range", "band s-hrv"), ("7-day avg", "avg"), ("Below normal", "b-below")],
-              note=("Normal range from COROS." if hb else "Normal range = your previous 30 days ±1 SD.") ~ " HRV syncs with the weekly COROS pull, so recent days may be pending.") }}
+              legends.hrv,
+              note=("Normal range from COROS." if hb else "Normal range = your previous 30 days ±1 SD.") ~ " HRV syncs with the weekly COROS pull, so recent days may be pending.",
+              pin=pin_button("wellness.trend", [("chart", "hrv"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
     {{ figure("Resting heart rate", charts.rhr, s.resting_hr, fmt,
-              [("Resting HR", "s-rhr"), ("Sleeping HR", "s-sleephr"), ("30-day normal", "band s-rhr")],
-              note="Lower than your normal usually means well recovered.") }}
+              legends.rhr,
+              note="Lower than your normal usually means well recovered.",
+              pin=pin_button("wellness.trend", [("chart", "rhr"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
   </div>
 
   <h2 class="wsection">Training</h2>
   <div class="wgrid">
-    {{ figure("Training load", charts.load, s.load, fmt, [("Daily load", "s-load"), ("Acute (ATI)", "s-ati"), ("Fitness (CTI)", "s-cti")],
-              note="Acute = recent strain; fitness = long-term base. ATI and CTI fill in after the next COROS HRV & load pull." if not s.cti.summary.days else "Acute = recent strain; fitness = long-term base.") }}
-    {{ figure("Load ratio", charts.ratio, s.load_ratio, fmt, [("Under 0.8 detraining", "zone-low"), ("0.8–1.5 optimal", "zone-ok"), ("Over 1.5 overreaching", "zone-high")],
-              note="Acute vs chronic load. Staying in the green band builds fitness without overdoing it.") }}
-    {{ figure("Steps per day, by week", charts.steps, s.steps, fmt, [("Avg steps/day", "s-steps")], note="Today is left out until the day ends.") }}
-    {{ figure("Exercise per week", charts.exercise, s.exercise, fmt, [("Exercise minutes", "s-exercise")]) }}
+    {{ figure("Training load", charts.load, s.load, fmt, legends.load,
+              note="Acute = recent strain; fitness = long-term base. ATI and CTI fill in after the next COROS HRV & load pull." if not s.cti.summary.days else "Acute = recent strain; fitness = long-term base.",
+              pin=pin_button("wellness.trend", [("chart", "load"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
+    {{ figure("Load ratio", charts.ratio, s.load_ratio, fmt, legends.ratio,
+              note="Acute vs chronic load. Staying in the green band builds fitness without overdoing it.",
+              pin=pin_button("wellness.trend", [("chart", "ratio"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
+    {{ figure("Steps per day, by week", charts.steps, s.steps, fmt, legends.steps, note="Today is left out until the day ends.",
+              pin=pin_button("wellness.trend", [("chart", "steps"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
+    {{ figure("Exercise per week", charts.exercise, s.exercise, fmt, legends.exercise,
+              pin=pin_button("wellness.trend", [("chart", "exercise"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
   </div>
 
   <h2 class="wsection">Mood</h2>
   <div class="wgrid">
-    {{ figure("Day rating", charts.mood, s.rating, fmt, [("Rating", "s-rating"), ("8+", "s-rating r-hi"), ("4 or less", "s-rating r-lo"), ("7-day avg", "avg")],
-              note="Rated each evening. Today shows as pending until then, never as a gap.") }}
-    {{ figure("Rating by weekday", charts.weekday, none, fmt, [("Average rating", "s-rating")]) }}
+    {{ figure("Day rating", charts.mood, s.rating, fmt, legends.mood,
+              note="Rated each evening. Today shows as pending until then, never as a gap.",
+              pin=pin_button("wellness.trend", [("chart", "mood"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
+    {{ figure("Rating by weekday", charts.weekday, none, fmt, legends.weekday,
+              pin=pin_button("wellness.trend", [("chart", "weekday"), ("range", data.range)], pin_target, page_url, pin_layouts)) }}
   </div>
 
   <h2 class="wsection">Calendar</h2>
@@ -68,6 +81,7 @@
       {% if not heat.error %}
       <form class="wpick" method="get" action="/wellness/trends">
         <input type="hidden" name="range" value="{{ data.range }}">
+        {% if pin_target %}<input type="hidden" name="pin" value="{{ pin_target.id }}">{% endif %}
         <label>Colour by <select name="heat" onchange="this.form.submit()">
           {% for c in heat.choices %}<option value="{{ c.key }}" {{ 'selected' if c.key == heat.metric }}>{{ c.label }}</option>{% endfor %}
         </select></label>

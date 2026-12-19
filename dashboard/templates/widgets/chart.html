@@ -1,0 +1,10 @@
+{% from "widgets/_macros.html" import legend as legend_list %}
+<div class="wellness w-chart wfig">
+  {% if series and series.summary and series.summary.avg is not none %}
+    <p class="w-headline">{{ fmt(series.key, series.summary.avg) }} <small>avg</small></p>
+  {% elif headline %}<p class="w-headline">{{ headline }}</p>{% endif %}
+  {% if legend %}{{ legend_list(legend) }}{% endif %}
+  <div class="wplot">{{ chart }}</div>
+  <div class="wreadout" aria-live="polite"></div>
+  {% if note %}<p class="wnote">{{ note }}</p>{% endif %}
+</div>

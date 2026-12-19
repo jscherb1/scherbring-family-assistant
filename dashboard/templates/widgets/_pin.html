@@ -1,0 +1,18 @@
+{# "📌 Pin" on a section-page chart: sends the page's current params for that chart to /landing/pin. When the
+   page was opened from a widget's "Open on page" (target = that widget) and it is this kind of widget, the
+   button updates it instead of adding a new one. #}
+{% macro pin_button(widget, params, target=none, next='', layouts=none) -%}
+{% set pin_id = target.id if target and target.widget == widget else '' %}
+<form class="w-pin" method="post" action="/landing/pin" hx-post="/landing/pin" hx-swap="outerHTML">
+  <input type="hidden" name="widget" value="{{ widget }}">
+  {% for k, v in params %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <input type="hidden" name="next" value="{{ next }}">
+  {% if pin_id %}<input type="hidden" name="pin" value="{{ pin_id }}">
+  {% elif layouts and layouts|length > 1 %}
+    <select name="layout" aria-label="Layout to pin to" class="w-pin-layout">
+      {% for l in layouts %}<option value="{{ l.id }}"{% if l.active %} selected{% endif %}>{{ l.name }}</option>{% endfor %}
+    </select>
+  {% endif %}
+  <button class="w-pin-btn" type="submit" title="{{ 'Save these settings to the pinned widget' if pin_id else 'Add this chart, with these settings, to the landing page' }}">📌 {{ 'Update pinned widget' if pin_id else 'Pin' }}</button>
+</form>
+{%- endmacro %}

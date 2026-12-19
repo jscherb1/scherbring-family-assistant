@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "wellness/_macros.html" import figure %}
+{% from "widgets/_pin.html" import pin_button %}
 
 {% block head %}<link rel="stylesheet" href="/static/wellness.css?v={{ asset_version() }}"><link rel="stylesheet" href="/static/training.css?v={{ asset_version() }}">{% endblock %}
 
@@ -42,6 +43,7 @@
       {% if q.metric != 'distance' %}<input type="hidden" name="metric" value="{{ q.metric }}">{% endif %}
       {% if q.bucket != 'week' %}<input type="hidden" name="bucket" value="{{ q.bucket }}">{% endif %}
       {% for s in (q.sports or []) %}<input type="hidden" name="sports" value="{{ s }}">{% endfor %}
+      {% if q.pin %}<input type="hidden" name="pin" value="{{ q.pin }}">{% endif %}
       <button type="submit" class="tr-pill">Apply</button>
     </div>
     <div class="tr-row" role="group" aria-label="Weekly volume metric"><span class="tr-label">Volume</span>
@@ -78,9 +80,10 @@
   <div class="wgrid">
     {{ figure("Weekly " ~ ("miles" if q.metric == 'distance' else "time"), charts.volume, none, none,
               [(("Miles" if q.metric == 'distance' else "Time"), "s-load"), ("4-week avg", "avg")],
-              note="Monday-start weeks; weeks with no activity show as zero. Total " ~ (f.mi(volume.total.distance_mi) ~ " mi" if q.metric == 'distance' else f.dur(volume.total.time_s)) ~ " over " ~ volume.rows|length ~ " weeks.") }}
+              note="Monday-start weeks; weeks with no activity show as zero. Total " ~ (f.mi(volume.total.distance_mi) ~ " mi" if q.metric == 'distance' else f.dur(volume.total.time_s)) ~ " over " ~ volume.rows|length ~ " weeks.",
+              pin=pin_button("training.volume", pin_params, pin_target, page_url, pin_layouts)) }}
     {{ figure("Longest run per week", charts.longest, none, none, [("Longest " ~ ("by distance" if q.metric == 'distance' else "by time"), "s-ati")],
-              note="Follows the Miles/Time toggle.") }}
+              note="Follows the Miles/Time toggle.", pin=pin_button("training.longest", pin_params, pin_target, page_url, pin_layouts)) }}
     {{ figure("Easy share per week", charts.easy, none, none, [("Easy (Z0-Z2)", "s-ratio"), ("Z1-Z2 only", "s-ati")],
               note="Share of heart-rate time below Z3. Weeks without zone data are dashed stubs, not zero." ~ (" Overall " ~ f.pct(easy.total.easy_pct) ~ " easy." if easy.total.easy_pct is not none else "")) }}
   </div>

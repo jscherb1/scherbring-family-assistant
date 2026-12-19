@@ -1,0 +1,10 @@
+{% set ch = c.get('chores') %}
+{% if ch and ch.kids %}
+  <ul class="bars">
+    {% for k in ch.kids %}
+      <li><span>{{ k.name }}</span><div class="bar"><i style="width:{{ (100 * k.done // k.total) if k.total else 100 }}%"></i></div>
+        <em>{{ k.done }}/{{ k.total }} · {{ k.owed }} owed</em></li>
+      {% if k.open %}<li class="sub"><span></span><span class="hub-dim">Open: {{ k.open|join(', ') }}</span></li>{% endif %}
+    {% endfor %}
+  </ul>
+{% else %}<p class="hub-dim">No chores set up.</p>{% endif %}

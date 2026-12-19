@@ -1,0 +1,5 @@
+<span class="hub-count">
+  {% if data.counts.urgent %}<i class="dot urgent"></i>{{ data.counts.urgent }} urgent{% endif %}
+  {% if data.counts.warn %}<i class="dot warn"></i>{{ data.counts.warn }} to act on{% endif %}
+  {% if data.counts.info %}<i class="dot info"></i>{{ data.counts.info }} to note{% endif %}
+</span>
