@@ -166,9 +166,13 @@ a thaw reminder.
    - For each approved+dated meal, create one **all-day event**: title = a single food
      emoji that fits the dish followed by a space and the meal name — e.g. `🍛 Chicken
      Curry` — **never** prefix the title with "Dinner" or any other label, just the
-     emoji + name. Description = prep time, cook time, servings, a brief ingredient
-     reference list, and numbered steps (clean enough to read as the calendar invite
-     body).
+     emoji + name. Description = prep time, cook time, servings, calories/protein per
+     serving, an ingredient list where **every ingredient has an exact amount** ("1.5 lb
+     chicken breast", "3 tbsp honey", staples like oil, salt and pepper included), and
+     numbered steps that repeat the amounts used in that step (clean enough to read as the
+     calendar invite body). The same amounts go into the recipe saved with
+     `recipes_store.py add`/`update`. If an amount isn't known, estimate a sensible one
+     and say so in your reply.
    - Update the library: `recipes_store.py add ...` first if it was a freshly-generated
      meal (not already in the library), then always
      `recipes_store.py mark-cooked --id <id> --date <date>`.
