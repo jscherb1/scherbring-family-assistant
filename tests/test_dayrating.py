@@ -263,21 +263,34 @@ def test_mcp_load_is_not_analysed(db):
     assert {f["metric"] for f in findings} == {"coros:ati", "coros:ati (previous day)"}
 
 
+def _fake_coros(failing=()):
+    import coros_mcp
+
+    def fake(calls):
+        name, args = calls[0]
+        key = args.get("section", name)
+        if key in failing or name in failing:
+            raise coros_mcp.CorosMcpError(f"{key} boom", 2)
+        return [{"querySleepOverview": SLEEP, "queryDailyHealthData": HEALTH, "querySleepHrv": SLEEP_HRV,
+                 "trainingLoad": LOAD, "recovery": RECOVERY,
+                 "queryHealthCheckTimeSeries": WELLNESS}.get(key) or "No complete health check data."]
+    return fake
+
+
 def test_coros_health_collect_drops_partial_today(monkeypatch):
     import coros_mcp
     from insight_sources import coros_health
-
-    def fake(calls):
-        if calls[0][0] == "querySleepHrv":
-            return [SLEEP_HRV]
-        if calls[0][0] == "queryTrainingLoadAssessment":
-            return [LOAD]
-        return ([SLEEP, HEALTH, STRESS] if len(calls) == 3
-                else [WELLNESS] + ["No complete health check data."] * (len(calls) - 2) + [RECOVERY])
-    monkeypatch.setattr(coros_mcp, "call_tools", fake)
+    monkeypatch.setattr(coros_mcp, "call_tools", _fake_coros())
     out = coros_health.collect(None, TODAY - timedelta(days=7), TODAY, TODAY)
     assert "2026-10-14" not in out["coros:steps"] and "2026-10-13" in out["coros:steps"]
     assert out["coros:hrv_ms"]["2026-10-14"] == 50.0 and out["coros:mcp_load_ratio"]["2026-10-14"] == 0.68
+
+
+def test_daily_health_parses_renamed_stress_line():
+    import coros_mcp
+    text = "--- 20261228 ---\nSteps: 10,006 | Exercise: 31 min\nAverage Stress: 31\nSleep Summary:\n  Sleep HR: Avg 52 bpm\n"
+    assert coros_mcp.parse_daily_health(text)["2026-12-28"] == {
+        "steps": 10006.0, "exercise_min": 31.0, "stress_avg": 31.0, "sleep_hr_avg": 52.0}
 
 
 def test_coros_mcp_needs_sign_in(tmp_path, monkeypatch):
@@ -305,27 +318,17 @@ def test_hub_freshness_flags_stale_sources(db, monkeypatch):
     assert not {r["key"]: r for r in myhub.freshness(db_path=db)}["habits"]["stale"]
 
 
-@pytest.mark.parametrize("failing", [{"querySleepHrv"}, {"queryTrainingLoadAssessment"},
-                                     {"querySleepHrv", "queryTrainingLoadAssessment"}])
-def test_hrv_or_load_failure_keeps_other_metrics(monkeypatch, failing):
+@pytest.mark.parametrize("failing", [{"querySleepHrv"}, {"trainingLoad"}, {"recovery"}, {"queryDailyHealthData"},
+                                     {"querySleepHrv", "trainingLoad"}])
+def test_any_coros_call_failure_keeps_other_metrics(monkeypatch, failing):
     import coros_mcp
     from insight_sources import coros_health
-
-    def fake(calls):
-        name = calls[0][0]
-        if name in failing:
-            raise coros_mcp.CorosMcpError(f"{name} boom", 2)
-        if name == "querySleepHrv":
-            return [SLEEP_HRV]
-        if name == "queryTrainingLoadAssessment":
-            return [LOAD]
-        return ([SLEEP, HEALTH, STRESS] if len(calls) == 3
-                else [WELLNESS] + ["No complete health check data."] * (len(calls) - 2) + [RECOVERY])
-    monkeypatch.setattr(coros_mcp, "call_tools", fake)
+    monkeypatch.setattr(coros_mcp, "call_tools", _fake_coros(failing))
     out = coros_health.collect(None, TODAY - timedelta(days=7), TODAY, TODAY)
-    assert out["coros:sleep_hours"]["2026-10-08"] == 5.8 and out["coros:recovery_pct"] and "coros:wellness_hrv" in out
+    assert out["coros:sleep_hours"]["2026-10-08"] == 5.8 and "coros:wellness_hrv" in out
     assert ("coros:hrv_ms" in out) == ("querySleepHrv" not in failing)
-    assert ("coros:mcp_load_ratio" in out) == ("queryTrainingLoadAssessment" not in failing)
+    assert ("coros:mcp_load_ratio" in out) == ("trainingLoad" not in failing)
+    assert ("coros:recovery_pct" in out) == ("recovery" not in failing)
     assert len(coros_health.WARNINGS) == len(failing) and all("boom" in w for w in coros_health.WARNINGS)
 
 

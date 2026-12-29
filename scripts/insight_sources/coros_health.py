@@ -58,28 +58,33 @@ def to_metrics(sleep_text: str, health_text: str, stress_text: str, wellness_tex
 def collect(conn, start, end, today):
     import coros_mcp
     days = (today - start).days + 1
-    sleep, health, stress = coros_mcp.call_tools([
-        ("querySleepOverview", {"startDate": start.strftime("%Y%m%d"), "endDate": end.strftime("%Y%m%d")}),
-        ("queryDailyHealthData", {"days": days}),
-        ("queryStressLevel", {"days": days})])
-    wellness_days = [today - timedelta(days=i) for i in range(min(days, WELLNESS_LOOKBACK))]
-    extra = coros_mcp.call_tools([("queryHealthCheckTimeSeries", {"startDate": d.strftime("%Y%m%d")})
-                                  for d in wellness_days] + [("queryRecoveryStatus", {})])
-    # HRV and load are fetched on their own: a failure in either must not cost the sleep, steps, stress,
-    # recovery and wellness values above, so it is logged and reported as a warning instead of raised.
+    rng = {"startDate": start.strftime("%Y%m%d"), "endDate": end.strftime("%Y%m%d")}
+    # Every call is made on its own: COROS has renamed and dropped tools before (queryStressLevel,
+    # queryRecoveryStatus, queryTrainingLoadAssessment, Dec 2026), and one failure must not cost the rest.
+    # Stress comes with queryDailyHealthData now. Failures are logged and reported as warnings.
     WARNINGS.clear()
+    calls = {"sleep": ("querySleepOverview", rng),
+             "health": ("queryDailyHealthData", {"days": days}),
+             "recovery": ("queryEvoLab", {"section": "recovery"}),
+             "hrv": ("querySleepHrv", rng),
+             "load": ("queryEvoLab", {"section": "trainingLoad", "days": days})}
+    for d in (today - timedelta(days=i) for i in range(min(days, WELLNESS_LOOKBACK))):
+        calls[f"wellness{d.isoformat()}"] = ("queryHealthCheckTimeSeries", {"startDate": d.strftime("%Y%m%d")})
     texts = {}
-    for key, call in (("hrv", ("querySleepHrv", {"startDate": start.strftime("%Y%m%d"), "endDate": end.strftime("%Y%m%d")})),
-                      ("load", ("queryTrainingLoadAssessment", {"days": days}))):
+    for key, call in calls.items():
         try:
             texts[key] = coros_mcp.call_tools([call])[0]
-        except Exception as exc:
-            msg = f"{call[0]} failed: {type(exc).__name__}: {exc}"
-            log.warning(msg)
-            WARNINGS.append(msg)
+        except coros_mcp.CorosMcpError as exc:
+            if exc.code == 1:  # needs sign-in: nothing will work, so fail loudly
+                raise
             texts[key] = ""
-    hrv, load = texts["hrv"], texts["load"]
-    out = to_metrics(sleep, health, stress, "\n".join(extra[:-1]), extra[-1], today, hrv, load)
+            if not key.startswith("wellness"):
+                WARNINGS.append(f"{call[0]} failed: {exc}")
+                log.warning("%s failed: %s", call[0], exc)
+    if all(not t for k, t in texts.items() if not k.startswith("wellness")):
+        raise coros_mcp.CorosMcpError("every COROS call failed", 2)
+    wellness = "\n".join(t for k, t in texts.items() if k.startswith("wellness"))
+    out = to_metrics(texts["sleep"], texts["health"], "", wellness, texts["recovery"], today, texts["hrv"], texts["load"])
     for name in ("steps", "exercise_min", "stress_avg"):  # today is still in progress, so these are partial
         out.get(f"coros:{name}", {}).pop(today.isoformat(), None)
     return out

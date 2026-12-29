@@ -210,7 +210,7 @@ def parse_daily_health(text: str) -> dict[str, dict[str, float]]:
                 row["steps"] = float(steps)
         if s := re.search(r"Exercise: (\d+) min", body):
             row["exercise_min"] = float(s.group(1))
-        if s := re.search(r"Stress: Avg (\d+)", body):
+        if s := re.search(r"(?:Average Stress|Stress: Avg):? (\d+)", body):  # COROS renamed the line in Dec 2026
             row["stress_avg"] = float(s.group(1))
         if s := re.search(r"Sleep HR: Avg (\d+) bpm", body):
             row["sleep_hr_avg"] = float(s.group(1))
@@ -275,7 +275,7 @@ def parse_sleep_hrv(text: str) -> dict[str, dict[str, float]]:
 
 
 def parse_training_load(text: str) -> dict[str, dict[str, float]]:
-    """queryTrainingLoadAssessment -> {day: {load_short, load_long, load_ratio}}. COROS's short-term load is a
+    """queryEvoLab(section=trainingLoad) -> {day: {load_short, load_long, load_ratio}}. COROS's short-term load is a
     7-day figure and long-term a 28-day one, but they are not on the same scale as the web series."""
     out: dict[str, dict[str, float]] = {}
     for block in re.split(r"\n(?=\d{4}-\d{2}-\d{2}\n)", text):
