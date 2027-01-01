@@ -15,6 +15,11 @@ shortens that system's lifetime estimate to what was observed, and a login past
 its estimate gets a quiet note appended to an EXPIRED message. It never sends
 anything on its own. COROS is not listed: it re-logs in by itself.
 
+Claude is the one exception to the no-advance-warning rule: its login reliably dies
+about 29 days after sign-in and takes the whole assistant with it, so from day 25
+(remind_after_days) it sends one reminder a day until you sign in again. Its status
+is the last one recorded by scripts/claude_login.py, so this run uses no tokens.
+
 Usage:
     python scripts/credential_check.py             # normal daily run
     python scripts/credential_check.py --status    # table only, nothing sent or saved
@@ -46,6 +51,7 @@ class System:
     lifetime_days: float  # estimate until observed
     relogin: str  # what the user should do
     shortcut: str  # name of the desktop shortcut that refreshes it
+    remind_after_days: float | None = None  # send a daily "renew soon" reminder from this login age
 
 
 SYSTEMS: dict[str, System] = {
@@ -61,7 +67,24 @@ SYSTEMS: dict[str, System] = {
         "(choose option 1 and paste the cookie header from app.monarch.com)",
         "Monarch Login",
     ),
+    "claude": System(
+        "claude", "Claude", 29,  # expired 29-30 days after sign-in on Nov 3, Dec 2 and Dec 31 2026
+        "claude auth login\n"
+        "(then: python scripts/reauth_store.py mark-login claude)\n"
+        "Or from your phone: open Reconnect on the dashboard.",
+        "Claude Login",
+        remind_after_days=25,
+    ),
 }
+
+
+def days_left(key: str, login_time: datetime | None, now: datetime) -> float | None:
+    """Estimated days until this login expires, once it is inside its reminder window; otherwise None."""
+    system = SYSTEMS[key]
+    if system.remind_after_days is None or login_time is None:
+        return None
+    age = (now - login_time).total_seconds() / 86400
+    return max(0.0, system.lifetime_days - age) if age >= system.remind_after_days else None
 
 
 # --------------------------------------------------------------------------- state
@@ -95,6 +118,7 @@ def record_login(key: str, when: datetime | None = None) -> None:
         entry = state.setdefault(key, {})
         entry["authed_at"] = (when or _now()).isoformat(timespec="seconds")
         entry.pop("last_alert_at", None)
+        entry.pop("last_reminder_at", None)
         _save_state(state)
     except Exception:  # noqa: BLE001 - bookkeeping must never break a login
         pass
@@ -167,7 +191,18 @@ def probe_drive() -> str:
         return "dead" if status == 401 else "unknown"  # 403 can be a quota limit
 
 
-PROBES: dict[str, Callable[[], str]] = {"drive": probe_drive, "monarch": probe_monarch}
+def probe_claude() -> str:
+    """The last recorded verdict, not a new call: the agent worker tests the login every 30 minutes."""
+    try:
+        import system_health
+
+        row = next(s for s in system_health.get_status() if s["key"] == "claude")
+    except Exception:  # noqa: BLE001 - a locked database is not an expired login
+        return "unknown"
+    return {"ok": "ok", "warn": "ok", "down": "dead"}.get(row["status"], "unknown")
+
+
+PROBES: dict[str, Callable[[], str]] = {"drive": probe_drive, "monarch": probe_monarch, "claude": probe_claude}
 
 
 # ------------------------------------------------------------------------- decision
@@ -197,7 +232,9 @@ def evaluate(
     due_for_message = last_alert is None or now - last_alert >= ALERT_EVERY
 
     if probe_status == "dead":
-        if age_days is not None and 1 <= age_days < lifetime:  # a brand-new login dying is a bad probe, not a lifetime
+        # Not learned from: a brand-new login dying (a bad probe, not a lifetime), or a system with a reminder window
+        # (one early sign-out would mean constant reminders).
+        if system.remind_after_days is None and age_days is not None and 1 <= age_days < lifetime:
             # It died sooner than we assumed: learn from it.
             lifetime = max(1.0, round(age_days, 1))
             entry["lifetime_days"] = lifetime
@@ -217,11 +254,25 @@ def evaluate(
             entry,
         )
 
-    # ok or unknown: the age timer alone never sends a message.
+    # ok or unknown: the age timer alone never sends a message, unless the system has a reminder window.
     entry["status"] = probe_status
     if probe_status == "ok":
         entry.pop("last_alert_at", None)  # recovered: re-arm the alert
-    return None, entry
+    if system.remind_after_days is None or age_days is None or age_days < system.remind_after_days:
+        return None, entry
+    last_reminder = _parse(entry["last_reminder_at"]) if entry.get("last_reminder_at") else None
+    if last_reminder and now - last_reminder < ALERT_EVERY:
+        return None, entry
+    entry["last_reminder_at"] = now.isoformat(timespec="seconds")
+    left = lifetime - age_days
+    when = f"in about {_fmt_days(left)} day{'' if _fmt_days(left) == '1' else 's'}" if left >= 0.5 else "any time now"
+    return (
+        f"\U0001f7e1 {system.label} login will expire {when} (last login {_fmt_days(age_days)} days ago). "
+        f"Renew it now so nothing stops working.\n\n"
+        f"Easiest: run \"{system.shortcut}\" on your desktop.\n"
+        f"Or from a terminal:\n{system.relogin}",
+        entry,
+    )
 
 
 # ----------------------------------------------------------------------------- main
@@ -253,6 +304,7 @@ def run(
     now = now or _now()
     state = _load_state()
     lines: list[str] = []
+    updates: dict[str, tuple[str | None, dict]] = {}
     for key, system in SYSTEMS.items():
         entry = state.get(key, {})
         login_time = authed_at(key, entry)
@@ -272,10 +324,15 @@ def run(
             if dry_run or not send(message):
                 if not dry_run:
                     new_entry.pop("last_alert_at", None)  # retry next run if delivery failed
+                    new_entry.pop("last_reminder_at", None)
         if not dry_run:
-            state[key] = new_entry
+            updates[key] = (state.get(key, {}).get("authed_at"), new_entry)
     if not (dry_run or status_only):
-        _save_state(state)
+        latest = _load_state()  # the probes take a while: don't overwrite a sign-in recorded meanwhile
+        for key, (seen, new_entry) in updates.items():
+            if latest.get(key, {}).get("authed_at") == seen:
+                latest[key] = new_entry
+        _save_state(latest)
     return lines
 
 

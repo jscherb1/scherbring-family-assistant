@@ -6,9 +6,9 @@ from pathlib import Path
 
 from . import common
 
-LOGIN_KEYS = ("drive", "monarch", "hyvee")
+LOGIN_KEYS = ("claude", "drive", "monarch", "hyvee")
 HEARTBEAT_STALE_MIN = 20  # matches scripts/watchdog_scheduler_health.py
-LABELS = {"hyvee": "Hy-Vee", "drive": "Google Drive", "monarch": "Monarch"}
+LABELS = {"claude": "Claude", "hyvee": "Hy-Vee", "drive": "Google Drive", "monarch": "Monarch"}
 
 
 def _local_aware(value):
@@ -22,7 +22,8 @@ def _local_aware(value):
 def get_credentials():
     """Manually refreshed logins. State comes only from each system's last live check (scripts/system_health.py):
     ok = a real read worked, expired = a real read was rejected, unknown = not checked or inconclusive.
-    Login age and guessed lifetimes are shown as information but never decide the state."""
+    Login age and guessed lifetimes are shown as information but never decide the state, except that Claude turns
+    "warn" when its sign-in is close to expiring (system_health.get_status)."""
     import sys
     sys.path.insert(0, str(common.SCRIPTS_DIR))
     sys.path.insert(0, str(common.SCRIPTS_DIR / "hyvee"))

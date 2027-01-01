@@ -116,6 +116,9 @@ Once your assistant is running, try prompts like:
 - **"What subagents do I have set up, and what's still missing?"** → a good sanity
   check any time; the assistant can read its own agent roster and state store.
 
+The Claude sign-in itself lasts about 29 days. Telegram reminds you from day 25; renew it on the dashboard **Reconnect**
+page or with the **Claude Login** desktop shortcut (`docs/OPERATIONS.md`, "Logins that expire").
+
 For agents that need a **real credential** (Hy-Vee login, COROS login, Home Assistant
 long-lived token, Monarch Money session, Google Drive OAuth), the assistant can't do
 that part for you — those go in your secrets file (`~/.config/scherbring-assistant/.env`) or a one-time terminal

@@ -38,6 +38,11 @@ When the user says "reconnect drive" (or Drive shows down in the hub):
 Monarch: when the user says they refreshed the Monarch login or it shows expired, run `python scripts/reauth_store.py recheck monarch`
 (real read, refreshes statuses, quick sync) and report the result. A new cookie paste still needs the **Monarch Login** desktop shortcut.
 
+Claude: the sign-in lasts about 29 days and can't be renewed from chat. For "renew Claude" or "sign in to Claude", point
+the user to **Reconnect > Sign in to Claude** on the dashboard or the **Claude Login** desktop shortcut. If they say they
+already signed in by hand, run `python scripts/reauth_store.py mark-login claude` (checks it, restarts the reminder clock).
+For "is Claude's login ok?", run `python scripts/system_health_store.py status` and read the `claude` row.
+
 Hy-Vee can't be reconnected from chat: point the user to **Reconnect** on the dashboard (it has a phone-friendly sign-in browser).
 
 ## Refreshing the calendar and task snapshot ("refresh my hub")

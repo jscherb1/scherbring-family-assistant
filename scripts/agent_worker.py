@@ -27,6 +27,7 @@ from typing import Any, Awaitable, Callable, Protocol
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import claude_login  # noqa: E402
 import fastlane  # noqa: E402
 from bridge_store import BridgeStore  # noqa: E402
 from bridge_store import session_key_for  # noqa: E402
@@ -672,10 +673,10 @@ class Worker:
         if chat:
             self.store.enqueue_outbound("telegram", chat, text, source="worker", kind="alert", note=True)
 
-    def _record_canary(self, kind: str, ok: bool, detail: str = "") -> None:
+    def _record_canary(self, kind: str, ok: bool, detail: str = "", *, alert: bool = True) -> None:
         self.store.kv_set("last_canary", json.dumps({"t": time.time(), "kind": kind, "ok": ok, "detail": detail[:300]}))
         failing = self.store.kv_get(f"canary_failing:{kind}") == "1"
-        if not ok and not failing:
+        if not ok and not failing and alert:
             self.store.kv_set(f"canary_failing:{kind}", "1")
             self._alert(f"⚠️ Agent health check failed ({kind}): {detail[:200]}")
         elif ok and failing:
@@ -721,9 +722,21 @@ class Worker:
         # running (and can catch an auth/API outage) while a long dev or household turn is in progress.
         try:
             await asyncio.wait_for(fn(), timeout=MODEL_CANARY_TIMEOUT_S)
-            self._record_canary("model", True)
         except Exception as e:  # noqa: BLE001
-            self._record_canary("model", False, repr(e))
+            # An expired login gets its own alert (once per outage, with the fix); don't send a second one here.
+            expired = claude_login.is_auth_failure(repr(e)) and await self._report_login("dead")
+            self._record_canary("model", False, repr(e), alert=not expired)
+            return
+        self._record_canary("model", True)
+        await self._report_login("ok")
+
+    async def _report_login(self, status: str) -> bool:
+        try:
+            await asyncio.to_thread(claude_login.report, status)
+            return True
+        except Exception as e:  # noqa: BLE001 - bookkeeping must not break the health check
+            log.warning("could not record the Claude login status: %s", e)
+            return False
 
     async def canary_loop(self, model: str) -> None:
         cstore = BridgeStore(self.store.path)

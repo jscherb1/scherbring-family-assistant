@@ -427,3 +427,13 @@ path, porch on (no change), a list add (a real add) and a Tier 1 read.
 - Possible follow-ups: undo ("undo that") through the fast lane, "also add ..." style follow-ups, and wider Tier 1
   coverage once the history shows which phrasings are common.
 
+## Claude login tracking (built 2027-01-01, branch `feat/claude-login-health`)
+
+- [ ] Do one real sign-in from the dashboard Reconnect page and one with the **Claude Login** shortcut (the link step and a
+  rejected code were tested against the real CLI; a successful sign-in only against a fake one). Then confirm a Telegram
+  message is answered without restarting the worker.
+- [ ] Copy `scripts/Claude Login.bat` to the Windows desktop.
+- [ ] Confirm the first real reminder arrives around 2027-01-26 (09:30).
+- Missed scheduled tasks are listed on recovery, not rerun.
+- `claude setup-token` (a one-year token) was not used: it is believed to cover model calls only, which would drop the claude.ai
+  connectors (Gmail, Calendar, Home Assistant). Not tested.

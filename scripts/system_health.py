@@ -39,6 +39,8 @@ SYSTEMS = {
     "todoist_api": ("Todoist (API token)", "script"),
     "hub_calendar": ("Calendar (via Home Assistant)", "script"),
     "hub_notify": ("Hub notifications (Telegram)", "script"),
+    # recorded by scripts/claude_login.py: the agent worker's 30-minute model check, a failed scheduled task, a re-check
+    "claude": ("Claude login", "script"),
     "todoist": ("Todoist", "agent"),
     "calendar": ("Google Calendar", "agent"),
     "gmail": ("Gmail", "agent"),
@@ -48,6 +50,8 @@ SYSTEMS = {
 SNAPSHOT_FALLBACK = {"todoist": "task", "calendar": "event"}
 RECONNECT_HINTS = {
     "drive": " Fix it from your phone: reply \"reconnect drive\" here, or open Reconnect on the dashboard.",
+    # no "reply here": the agent can't answer while this login is down
+    "claude": ". Fix it from any device: open Reconnect on the dashboard, or run \"Claude Login\" on your desktop.",
 }
 STALE_HOURS = 24
 PING_STALE_HOURS = 30  # an agent-recorded result older than this means the twice-daily ping stopped running
@@ -225,6 +229,11 @@ def get_status(*, db_path=None, now: datetime | None = None) -> list[dict]:
         if r:
             item.update(status=r["status"], detail=r["detail"] or "", checked_at=r["checked_at"],
                         last_ok_at=r["last_ok_at"])
+            if key == "claude" and r["status"] == "ok":
+                import credential_check as cc
+                left = cc.days_left(key, cc.authed_at(key, cc._load_state().get(key, {})), now)
+                if left is not None:
+                    item.update(status="warn", detail=f"working, but the sign-in expires in about {left:.0f} days; renew it")
             if where == "agent" and r["status"] == "ok":
                 age = (now - datetime.fromisoformat(r["checked_at"]).astimezone()).total_seconds() / 3600
                 if age > PING_STALE_HOURS:

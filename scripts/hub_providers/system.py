@@ -14,8 +14,12 @@ def collect(conn, today):
         systems.append({"key": s["key"], "label": s["label"], "status": s["status"], "detail": s["detail"],
                         "checked_at": s["checked_at"]})
         if s["status"] == "down":
-            attention.append({"key": f"sys:{s['key']}", "href": "/reconnect" if s["key"] in ("drive", "hyvee") else "/health/system", "level": "warn",
+            attention.append({"key": f"sys:{s['key']}", "href": "/reconnect" if s["key"] in ("drive", "hyvee", "claude") else "/health/system", "level": "warn",
                               "text": f"{s['label']} is down: {s['detail']}"})
+        elif s["status"] == "warn" and s["key"] == "claude":
+            # own key: dismissing this must not hide a later outage
+            attention.append({"key": "sys:claude:renew", "href": "/reconnect", "level": "warn",
+                              "text": f"{s['label']}: {s['detail']}"})
         elif s["status"] == "warn" and s["key"] in ("todoist", "calendar", "gmail", "home_assistant"):
             attention.append({"key": f"sys:{s['key']}", "href": "/health/system", "level": "info",
                               "text": f"{s['label']} data looks stale ({s['detail']})"})
