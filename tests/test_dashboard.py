@@ -350,6 +350,7 @@ def test_read_only_except_allowlisted_write_routes(client):
                "/chores/kids", "/chores/kids/{kid_id}/update", "/chores/chores", "/chores/chores/{chore_id}/update",
                "/chores/payout", "/chores/backfill", "/chores/undo",
                "/kids/{kid_id}/chores/{chore_id}/done", "/kids/{kid_id}/chores/{chore_id}/undo",
+               "/reconnect/claude/start", "/reconnect/claude/complete", "/reconnect/claude/recheck",
                "/reconnect/drive/start", "/reconnect/drive/complete", "/reconnect/monarch/recheck", "/finance/refresh",
                "/finance/plan", "/finance/plan/{event_id}/update", "/finance/plan/{event_id}/delete", "/home/ha/act", "/home/ha/dismiss", "/home/ha/restore",
                "/landing/pin", "/landing/widgets", "/landing/widgets/{widget_id}", "/landing/layouts", "/landing/layouts/switch",

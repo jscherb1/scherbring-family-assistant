@@ -78,7 +78,7 @@ def _credentials(attention):
     sysd = ops.get_system()
     systems = (sysd.get("credentials") or {}).get("systems", []) if _ok(sysd) else []
     for s in systems:
-        if s.get("state") == "expired":
+        if s.get("state") == "expired" and s["key"] != "claude":  # the hub system provider flags Claude
             _flag(attention, f"cred:{s['key']}:{s.get('checked_at')}", f"{s['label']} login expired",
                   "/health/system", "Hy-Vee" if s["key"] == "hyvee" else None)
     return systems

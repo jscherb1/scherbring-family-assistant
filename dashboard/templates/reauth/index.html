@@ -2,7 +2,7 @@
 
 {% block page_header %}
   <h1>Reconnect</h1>
-  <p class="subtitle">Refresh an expired login. Drive works from any device; Monarch and Hy-Vee use a desktop shortcut (Monarch can be re-checked here).</p>
+  <p class="subtitle">Refresh an expired login. Claude and Drive work from any device; Monarch and Hy-Vee use a desktop shortcut (Monarch can be re-checked here).</p>
 {% endblock %}
 
 {% block content %}
@@ -20,6 +20,26 @@
   </div>
 
   <div class="reauth-stack">
+  <section class="card">
+    <h2>Claude</h2>
+    {% if claude %}
+      <ol>
+        <li><a href="{{ claude.url }}" target="_blank" rel="noopener">Open the Claude sign-in link</a> and approve with the same account the assistant already uses.</li>
+        <li>The page then shows a code. Copy all of it and paste it here (it expires in {{ claude.expires_minutes }} minutes):</li>
+      </ol>
+      <form method="post" action="/reconnect/claude/complete" class="habit-form">
+        <label class="field"><span>Code</span><input name="code" required autocomplete="off"></label>
+        <button class="button" type="submit">Finish</button>
+      </form>
+      <p class="metric-sub">Finishing takes up to a minute: it signs in, then makes one test call.</p>
+    {% else %}
+      <form method="post" action="/reconnect/claude/start"><button class="button" type="submit">Sign in to Claude</button></form>
+      <form method="post" action="/reconnect/claude/recheck"><button class="button" type="submit">Re-check now</button></form>
+      <p class="metric-sub">Lasts about 29 days, and everything the assistant does through Claude stops when it expires. You get a daily
+      reminder from day 25; signing in early is fine. The <strong>Claude Login</strong> desktop shortcut does the same.</p>
+    {% endif %}
+  </section>
+
   <section class="card">
     <h2>Google Drive</h2>
     {% if drive %}

@@ -20,7 +20,7 @@ Everything runs as **systemd user units** (`systemctl --user ...`). The repo is
 | `assistant-hub-refresh.timer` | every 15 min, 6am-10pm: copies Home Assistant calendar events and dated Todoist tasks into My Hub and no longer sends overdue/new-item messages (turned off 2026-11-29; re-add `--notify` to the unit's ExecStart to restore) (`python scripts/hub_refresh.py`; preview with `--dry-run`). Needs `TODOIST_API_TOKEN` in the secrets `.env`. Notifications stay muted while the retired `myhub-refresh` scheduled task is enabled (rollback: `scheduler_store.py enable --name myhub-refresh`) |
 | `assistant-rivian-sync.timer` | every 15 min: re-derives Rivian R2 trips (mi/kWh) and parked drain for the last 3 days from Home Assistant history into `rivian_trips` / `rivian_drain` (`python scripts/rivian_store.py sync`; no model tokens). Check: `python scripts/rivian_store.py trips --days 7 --no-sync` |
 | `assistant-money-sync.timer` | every 30 min, 6am-11pm: copies Monarch budget, transactions, balances, net worth and bills (plus investment holdings on the daily full sync) into the `money_*` tables for the Money page and the `finance` agent (`vendor/monarch-mcp-server/.venv/bin/python scripts/money_sync.py --mode auto`). Status: `python scripts/money_store.py sync-status`. Earlier years for the annual review: `--mode history --since YYYY-MM-DD` (backfilled to 2024-01-01 on 2026-12-12; the annual run refreshes from last January) |
-| `assistant-credential-check.timer` | daily 09:30: warn before Hy-Vee, Drive, Monarch logins expire |
+| `assistant-credential-check.timer` | daily 09:30: alert if the Drive, Monarch or Claude login is down; from day 25, remind you to renew the Claude login |
 | `assistant-backup.timer` | daily 03:15: back up the database, memory notes and secrets |
 | `assistant-dashboard.service` | optional web dashboard (`dashboard/README.md`): five tabs (Today, Me, Family, Home, Money) plus System behind the gear; old pre-redesign pages under `/archive` until removed (`docs/TODO.md`). Writes go through the shared services (habits, chores, check-in, recipes, dismissals) and the Today page's one-shot "ask" box queues a message for the agent, answered in Telegram; the iOS Shortcut posts to `POST /api/ask` (`text` field, tagged `via="ios"`); `DASHBOARD_ASK_CHAT_ID` overrides the chat, default is the first `BRIDGE_ALLOWED_CHAT_IDS`. Binds `DASHBOARD_HOST` (127.0.0.1 unless a drop-in overrides it). Restart after dashboard changes: `systemctl --user restart assistant-dashboard` (needed for the `/training` page; the COROS training sync itself is a `scheduler` task, `training-sync`, not a unit, and a new `.claude/agents/training.md` needs an `assistant-agent-worker` restart) |
 
@@ -189,11 +189,27 @@ delayed, note when you sent and when it answered, then check `journalctl --user 
 
 ## Logins that expire
 
-Two systems need a manual login now and then. `assistant-credential-check.timer` probes each
+Google Drive and Monarch need a manual login now and then, and so does Claude (below). `assistant-credential-check.timer` probes each
 daily with a **real request** (Drive: a read-only file list; Monarch: an account listing). Only a probe that
 comes back `dead` sends a Telegram message ("EXPIRED", naming the desktop shortcut); `ok` and `unknown` (network
-trouble) stay silent. The age timer is only a secondary note and `--status` column; there is no advance warning.
+trouble) stay silent. The age timer is only a secondary note and `--status` column; there is no advance warning
+(Claude is the exception).
 COROS is not on the list: it logs in again by itself.
+
+**Claude** (`scripts/claude_login.py`) runs everything else: when its login expires, chat replies and every scheduled
+Claude task fail with `OAuth session expired and could not be refreshed`. It expired 29 to 30 days after sign-in on
+Nov 3, Dec 2 and Dec 31 2026, so unlike the others it gets an advance warning: a Telegram reminder each morning from
+day 25, and an amber status on the dashboard.
+- **Sign in:** dashboard **Reconnect > Sign in to Claude** from any device (open the link, approve, paste the code back),
+  or the **Claude Login** desktop shortcut. Both work while Claude is down, and both are fine before it expires. Use the same Claude
+  account. After a plain `claude auth login` in a terminal, run `python scripts/reauth_store.py mark-login claude` (or
+  tell the agent "I signed in to Claude") so the reminder clock restarts.
+- **Detection:** the agent worker's 30-minute model check and any scheduled task that fails this way record the status.
+  You get one alert per outage (repeated at 09:30 each day it is still down) and one on recovery that lists the scheduled
+  tasks missed. They are not rerun; use `python scripts/scheduler_run_now.py` for any you want.
+- **Check now:** Reconnect > Claude > Re-check now, or `python scripts/reauth_store.py recheck claude` (one tiny model call).
+- The dashboard has no login of its own, so anyone who can reach it could sign the assistant in to another account.
+  Every dashboard sign-in sends a Telegram notice for that reason.
 
 **Hy-Vee is separate and has exactly one path.** The only way to sign in is the **Hy-Vee Login** desktop shortcut
 (`scripts/hyvee/Hy-Vee Login.bat`, a copy lives on the Windows desktop): remote in, double-click, solve the CAPTCHA.
@@ -212,6 +228,7 @@ Drive still needs the approval click.
 
 | System | Lasts about | Re-login |
 |---|---|---|
+| Claude | 29 days | Dashboard **Reconnect > Sign in to Claude**, or the **Claude Login** desktop shortcut |
 | Google Drive | 7 days while the OAuth app is in *Testing* | `.venv/bin/python scripts/drive_upload.py auth` (open the printed URL, approve). See `docs/retirement-drive-setup.md` for publishing the app so this stops being weekly. |
 | Monarch | about 2 weeks | Run the **Monarch Login** shortcut (`scripts/monarch_login.py`: the paste is visible and failures print the reason), then it re-checks and syncs by itself. To refresh statuses without logging in again: dashboard Reconnect > Monarch > **Re-check now**, or `python scripts/reauth_store.py recheck monarch` |
 

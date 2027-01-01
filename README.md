@@ -85,7 +85,7 @@ You (Telegram) → telegram_bridge.py → inbox (SQLite) → agent_worker.py (Cl
 | `scripts/run_watchdog.sh` | One watchdog pass (scheduler health + log pruning); run every 2 minutes by `assistant-watchdog.timer` |
 | `scripts/watchdog_scheduler_health.py` | Detects a stalled scheduler dispatcher (via the heartbeat file), restarts the timer, and sends a direct Telegram alert |
 | `scripts/scheduler_run_now.py` | Runs one scheduled task immediately through the real dispatch path, for testing |
-| `scripts/credential_check.py` | Daily real-request check that messages on Telegram only when a Google Drive or Monarch login is really down (Hy-Vee is owned by `hyvee_connection.py`) |
+| `scripts/credential_check.py` | Daily real-request check that messages on Telegram only when a Google Drive or Monarch login is really down (Hy-Vee is owned by `hyvee_connection.py`), plus a daily "renew soon" reminder for the Claude login from day 25 |
 | `scripts/backup.py` | Daily backup: SQLite snapshot, Claude memory notes, age-encrypted secrets; keeps 14 daily + 8 weekly |
 | `scripts/monarch_result.py` | Read-only queries over large saved Monarch results, so headless runs need no `python -c` or `jq` |
 | `scripts/kid_memories_store.py` | Zero-dep CLI for kid memories (add/update/get/list/mark-drive-synced/mark-drive-failed/add-trigger/triggers) |
@@ -100,7 +100,8 @@ You (Telegram) → telegram_bridge.py → inbox (SQLite) → agent_worker.py (Cl
 | `scripts/myhub_store.py` | Zero-dep CLI over `myhub.py` for the myhub subagent (summary / attention / dismiss / restore / notify-check / snapshot set / snapshot status) |
 | `scripts/system_health.py` | Shared integration-health service: one latest check result per system (COROS health + training hub, Open-Meteo, Drive, Monarch, Hy-Vee, plus Todoist, Calendar, Gmail, Home Assistant recorded by an agent). One failure is `warn`, two in a row `down`. Feeds the hub Systems tile and attention strip |
 | `scripts/reauth.py` | Remote re-auth service: Google Drive two-step paste sign-in (consent link, then paste the `localhost/callback` address), so an expired Drive login can be refreshed from any device. Also `recheck_monarch()`: real Monarch read, refreshes the health/credential statuses and runs a quick money sync (`reauth_store.py recheck monarch`, Reconnect page button, and the Monarch Login shortcut). Shared by `reauth_store.py` (Telegram, via the `myhub` agent) and the dashboard Reconnect page |
-| `scripts/reauth_store.py` | Thin CLI over `reauth.py` (start / complete / verify / recheck monarch) |
+| `scripts/claude_login.py` | The Claude subscription login: recognises the "OAuth session expired" failure, records the `claude` status (one alert per outage, and one on recovery that lists the scheduled tasks missed), tests the login with one tiny Sonnet call, and runs `claude auth login` for the dashboard Reconnect page. Called by the agent worker's 30-minute model check, the scheduler, `reauth_store.py` and the Claude Login shortcut |
+| `scripts/reauth_store.py` | Thin CLI over `reauth.py` and `claude_login.py` (start / complete / verify drive; recheck monarch or claude; mark-login claude) |
 | `scripts/hyvee/hyvee_connection.py` | The one Hy-Vee connection: a single three-outcome check (ok / expired / unknown, always with a reason), the post-login hook every sign-in calls, and a keep-alive that re-saves the session on each pass. Run every 2 h via `system_health`; CLI `check` / `status` |
 | `scripts/system_health_store.py` | Zero-dep CLI over `system_health.py` (status / check / record); sends one Telegram alert when a system goes down and one on recovery |
 | `scripts/hub_providers/` | One module per hub area (habits, mood, body, schedule, weather, home, chores, system, insights). Drop in a module and its card and needs-attention items appear on the hub |
@@ -208,7 +209,7 @@ Everything runs as **systemd user units**, templated in `systemd/` and installed
 | `assistant-watchdog.timer` / `.service` | Scheduler-health check, every 2 minutes, plus log pruning. |
 | `assistant-ha-mcp.service` | Local Home Assistant MCP server on 127.0.0.1:8086. |
 | `assistant-system-health.timer` / `.service` | Every 2 h: script-side integration health checks (`system_health_store.py check`); no model tokens. Enable with `scripts/install_systemd.sh assistant-system-health.timer` |
-| `assistant-credential-check.timer` / `.service` | Daily 09:30 warning before Drive or Monarch logins expire. |
+| `assistant-credential-check.timer` / `.service` | Daily 09:30: alert if the Drive, Monarch or Claude login is down, and remind from day 25 to renew the Claude login. |
 | `assistant-backup.timer` / `.service` | Daily 03:15 backup of the database, memory notes and encrypted secrets. |
 | `assistant-dashboard.service` | Optional Scherbring Family Assistant web dashboard (FastAPI; system status, agent, scheduled tasks, recipes). Binds 127.0.0.1 unless a drop-in sets another address. |
 

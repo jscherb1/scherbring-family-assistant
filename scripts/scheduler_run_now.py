@@ -92,7 +92,7 @@ def main() -> int:
 
     sd.log_run(task["id"], run_at, run_status, f"[manual test] {summary}", usage)
     if run_status == "failed":
-        sd.send_failure_alert(task["name"], run_at, summary)
+        sd.alert_failure(task["name"], run_at, summary)
     print(json.dumps({
         "task": task["name"],
         "status": run_status,

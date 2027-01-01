@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Desktop-shortcut helper: real check first, login only if it is really down, real check again.
 
-    python scripts/connection_refresh.py monarch|drive
+    python scripts/connection_refresh.py monarch|drive|claude
 
-Used by "Monarch Login.bat" and "Google Drive Login.bat". Exit 0 when the connection works at the end.
+Claude is the exception: it always signs in, because the point is to renew before the login expires.
+
+Used by "Monarch Login.bat", "Google Drive Login.bat" and "Claude Login.bat". Exit 0 when the connection works at the end.
 """
 
 from __future__ import annotations
@@ -29,10 +31,31 @@ LOGIN_CMDS = {
 }
 
 
+def refresh_claude() -> int:
+    import claude_login
+    from paths import find_claude
+
+    exe = find_claude()
+    if not exe:
+        print("The claude command was not found.", file=sys.stderr)
+        return 1
+    print("Signing in to Claude. Approve in the browser; if no window opens, use the link printed below.\n")
+    if subprocess.run([exe, "auth", "login"], cwd=REPO_ROOT).returncode != 0:
+        print("\nThe sign-in did not finish, so nothing was recorded. Run this again.")
+        return 1
+    cc.record_login("claude")
+    print("\nChecking Claude with a real request...")
+    res = claude_login.recheck()
+    print("Claude: working. The reminder clock restarted." if res["ok"] else f"Claude: NOT CONFIRMED ({res['detail']})")
+    return 0 if res["ok"] else 1
+
+
 def main(argv: list[str]) -> int:
     key = argv[0] if argv else ""
+    if key == "claude":
+        return refresh_claude()
     if key not in LOGIN_CMDS:
-        print(f"usage: connection_refresh.py {'|'.join(LOGIN_CMDS)}", file=sys.stderr)
+        print(f"usage: connection_refresh.py {'|'.join(LOGIN_CMDS)}|claude", file=sys.stderr)
         return 2
     label = cc.SYSTEMS[key].label
     print(f"Checking {label} with a real request...")

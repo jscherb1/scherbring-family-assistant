@@ -33,6 +33,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+import claude_login  # noqa: E402
 import notify  # noqa: E402
 from paths import REPO_ROOT, find_claude  # noqa: E402
 
@@ -81,6 +82,18 @@ def send_failure_alert(task_name: str, run_at: str, reason: str) -> None:
     res = notify.send(text, source=f"scheduled:{task_name}", kind="alert")
     if not res.delivered and res.error:
         print(f"scheduler_dispatch: failed to send failure alert: {res.error}", flush=True)
+
+
+def alert_failure(task_name: str, run_at: str, summary: str) -> None:
+    """Alert for a failed run. When Claude's login has expired every task fails the same way, so that becomes one
+    "Claude login is down" alert per outage (claude_login) instead of one per task."""
+    if claude_login.is_auth_failure(summary):
+        try:
+            claude_login.report("dead")
+            return
+        except Exception as exc:  # noqa: BLE001 - never lose the alert over bookkeeping
+            print(f"scheduler_dispatch: could not record the Claude login status: {exc}", flush=True)
+    send_failure_alert(task_name, run_at, summary)
 
 
 # Markers the dispatched subagent is instructed to wrap its intended Telegram
@@ -492,7 +505,7 @@ def dispatch_task(task: dict, usage: dict | None = None) -> tuple[str, str]:
             else:
                 status = "failed"
             summary = f"[{denial_count} command(s) denied: {denial_text}] {summary}"
-        problem = checkout_problem()
+        problem = "" if claude_login.is_auth_failure(summary) else checkout_problem()
         if problem and status == "failed":
             summary = f"[possible cause: {problem}] {summary}"
 
@@ -549,7 +562,7 @@ def main() -> None:
             status, summary = dispatch_task(task, usage)
         log_run(task_id, run_at, status, summary, usage)
         if status == "failed":
-            send_failure_alert(task.get("name", task_id), run_at, summary)
+            alert_failure(task.get("name", task_id), run_at, summary)
 
 
 if __name__ == "__main__":
